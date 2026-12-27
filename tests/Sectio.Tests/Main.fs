@@ -1,17 +1,18 @@
 module Sectio.Tests.Main
 
-open Scriptorium.Nib.Assertion
-open Sectio
-open type Scriptorium.Quill.Test
 open type Scriptorium.Quill.Runner
 
 [<EntryPoint>]
 let main _ =
     runTests [
-        testList (
-            "Say",
-            [
-                test ("hello completes", fun _ -> assertThat (Say.hello "Sectio") (isEqualTo ()))
-            ]
-        )
+        Combinators.tests
+        Lambda.tests
+
+        // Property-based tests are deliberately left out on BEAM: the Erlang code that Fable 5.28.0
+        // generates for Hedgehog 2.0.4 calls an undefined function (to_string/1) and does not compile.
+        // To re-enable them once that is fixed, remove this #if and the matching step in tests/run.sh.
+#if !FABLE_COMPILER_BEAM
+        Laws.tests
+        LambdaProperties.tests
+#endif
     ]

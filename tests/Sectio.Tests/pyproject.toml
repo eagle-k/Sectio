@@ -1,0 +1,9 @@
+# Keep `fable-library` pinned to the Fable version in `dotnet-tools.json`
+[project]
+name = "sectio-tests"
+version = "0"
+requires-python = ">=3.12,<4.0"
+dependencies = ["fable-library==5.28.0"]
+
+[tool.uv]
+package = false

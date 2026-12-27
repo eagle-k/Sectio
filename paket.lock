@@ -2,4 +2,22 @@ STORAGE: NONE
 RESTRICTION: == net10.0
 NUGET
   remote: https://api.nuget.org/v3/index.json
+    Fable.Core (5.6.1)
+      FSharp.Core (>= 4.7.2)
     FSharp.Core (10.1.404)
+    Scriptorium.Ink (1.1)
+      Fable.Core (>= 5.4)
+      FSharp.Core (>= 10.0.101)
+    Scriptorium.Nib (1.0.1)
+      FSharp.Core (>= 10.0.101)
+      Scriptorium.Ink (>= 1.0.1)
+    Scriptorium.Parchment (1.1)
+      Fable.Core (>= 5.4)
+      FSharp.Core (>= 10.0.101)
+      Scriptorium.Ink (>= 1.1)
+    Scriptorium.Quill (1.2)
+      Fable.Core (>= 5.4)
+      FSharp.Core (>= 10.0.101)
+      Scriptorium.Ink (>= 1.1)
+      Scriptorium.Nib (>= 1.0.1)
+      Scriptorium.Parchment (>= 1.1)

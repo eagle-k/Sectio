@@ -4,3 +4,5 @@ storage: none
 
 framework: net10.0
 nuget FSharp.Core 10.1.404
+nuget Scriptorium.Nib 1.0.1
+nuget Scriptorium.Quill 1.2.0

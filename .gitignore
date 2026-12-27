@@ -59,3 +59,5 @@ Thumbs.db
 /tests/*/build/
 .venv/
 __pycache__/
+
+.fake

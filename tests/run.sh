@@ -25,7 +25,9 @@ run_target() {
     ts) fable typescript build/ts && tsx build/ts/Main.ts ;;
     py) fable python build/py && uv run --frozen python build/py/main.py ;;
     beam)
+      # Hedgehog does not compile on BEAM (see Main.fs), so drop its generated Erlang code.
       fable beam build/beam &&
+        rm -rf build/beam/fable_modules/{Hedgehog,Scriptorium.Hedgehog}.*/src &&
         (cd build/beam && rebar3 compile &&
           ERL_LIBS="$PWD/_build/default/lib" erl -noshell -eval 'main:main([])' -s init stop)
       ;;

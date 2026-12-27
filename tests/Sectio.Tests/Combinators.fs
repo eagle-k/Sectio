@@ -85,5 +85,23 @@ let tests =
                     assertThat (runAll (some a) [| 'a'; 'a' |]) (isEqualTo (Ok [ 'a'; 'a' ]))
                     assertThat (runAll (some a) [||]) (isEqualTo (Error(Expected(0, set [ "a" ]))))
             )
+            test (
+                "labels are ordered by code point",
+                fun _ ->
+                    // In UTF-16, U+1F600 starts with the unit 0xD83D, which is below U+FF5E.
+                    let sorted = [ ""; "B"; "a"; "aa"; "a\uFF5E"; "a\U0001F600"; "b"; "é"; "\uFF5E"; "\U0001F600"; "\U0001F601" ]
+                    assertThat (sortLabels (set (List.rev sorted))) (isEqualTo sorted)
+
+                    for i, a in List.indexed sorted do
+                        for j, b in List.indexed sorted do
+                            assertThat (sign (compareLabels a b)) (isEqualTo (sign (i - j)))
+            )
+            test (
+                "formatError lists labels by code point",
+                fun _ ->
+                    assertThat
+                        (formatError (Expected(3, set [ "\U0001F600"; "\uFF5E"; "a"; "B" ])))
+                        (isEqualTo "position 3: expected B or a or \uFF5E or \U0001F600")
+            )
         ]
     )

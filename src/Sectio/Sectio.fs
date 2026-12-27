@@ -140,7 +140,38 @@ let runPrefix (p: P<'t, 'a>) (w: 't[]) : Result<'a * int, ParseError> =
 let runAll (p: P<'t, 'a>) (w: 't[]) : Result<'a, ParseError> =
     runPrefix (bind p (fun a -> map (fun () -> a) eof)) w |> Result.map fst
 
+/// The code points of s. Depending on the target, a char is a UTF-16 code unit or a whole code point,
+/// so surrogate pairs are combined where they occur. An unpaired surrogate counts as a code point.
+let private codePoints (s: string) : int list =
+    let rec loop acc units =
+        match units with
+        | hi :: lo :: rest when 0xD800 <= hi && hi <= 0xDBFF && 0xDC00 <= lo && lo <= 0xDFFF ->
+            loop (0x10000 + (hi - 0xD800) * 0x400 + (lo - 0xDC00) :: acc) rest
+        | c :: rest -> loop (c :: acc) rest
+        | [] -> List.rev acc
+
+    s.ToCharArray() |> Array.toList |> List.map int |> loop []
+
+/// Compares labels lexicographically by Unicode code point.
+/// The built-in string comparison is avoided because its order differs between targets.
+let compareLabels (a: string) (b: string) : int =
+    let rec loop (xs: int list) (ys: int list) =
+        match xs, ys with
+        | [], [] -> 0
+        | [], _ -> -1
+        | _, [] -> 1
+        | x :: xs, y :: ys ->
+            if x < y then -1
+            elif x > y then 1
+            else loop xs ys
+
+    loop (codePoints a) (codePoints b)
+
+/// Lists labels in the order of compareLabels. Iterating over the set directly uses the target's own order.
+let sortLabels (labels: Set<string>) : string list =
+    labels |> Set.toList |> List.sortWith compareLabels
+
 let formatError =
     function
-    | Expected(k, labels) -> $"""position {k}: expected {String.concat " or " labels}"""
+    | Expected(k, labels) -> $"""position {k}: expected {String.concat " or " (sortLabels labels)}"""
     | Unexplained -> "parsing failed"

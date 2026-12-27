@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Runs the test suite on every target, in parallel.
-# Usage: tests/run.sh [dotnet|js|ts|py|beam]...
+# Usage: [TEST_TIMEOUT=seconds] tests/run.sh [dotnet|js|ts|py|beam]...
 set -euo pipefail
 
 cd "$(dirname "$0")/Sectio.Tests"
+
+# Quill cannot interrupt a synchronous test that never returns, so each target
+# (compilation included) is killed from the outside after this many seconds.
+limit="${TEST_TIMEOUT:-120}"
 
 targets=("$@")
 if [ ${#targets[@]} -eq 0 ]; then
@@ -28,25 +32,56 @@ run_target() {
     *) echo "Unknown target: $1" >&2; return 2 ;;
   esac
 }
+export -f fable run_target
 
 # Restore once up front: concurrent restores would race on obj/.
 dotnet tool restore >/dev/null
 dotnet restore
 
 mkdir -p build
-pids=()
+declare -A running=() # pid -> target
+
+# `timeout` leads a process group per target, which Ctrl-C does not reach. The whole
+# group is killed with SIGKILL because a busy Erlang VM ignores SIGTERM.
+stop_all() {
+  trap - INT TERM
+  if [ ${#running[@]} -ne 0 ]; then
+    echo "Interrupted, stopping: ${running[*]}" >&2
+    for pid in "${!running[@]}"; do
+      kill -KILL -- "-$pid" 2>/dev/null || true
+    done
+    wait || true
+  fi
+  exit 130
+}
+trap stop_all INT TERM
+
+echo "Running (limit ${limit}s each): ${targets[*]}"
 for target in "${targets[@]}"; do
-  run_target "$target" >"build/$target.log" 2>&1 &
-  pids+=("$!")
+  timeout --signal=KILL "$limit" bash -c 'run_target "$1"' _ "$target" \
+    >"build/$target.log" 2>&1 </dev/null &
+  running[$!]="$target"
 done
 
+# Report each target as soon as it finishes.
 failed=()
-for i in "${!targets[@]}"; do
+while [ ${#running[@]} -ne 0 ]; do
   status=0
-  wait "${pids[$i]}" || status=$?
-  echo "=== ${targets[$i]} (exit $status)"
-  cat "build/${targets[$i]}.log"
-  if [ "$status" -ne 0 ]; then failed+=("${targets[$i]}"); fi
+  wait -n -p pid "${!running[@]}" || status=$?
+  target="${running[$pid]}"
+  unset "running[$pid]"
+
+  echo "=== $target (exit $status)"
+  cat "build/$target.log"
+  # 137: killed by SIGKILL, i.e. the limit was reached
+  if [ "$status" -eq 137 ]; then
+    echo
+    echo "TIMEOUT: $target did not finish within ${limit}s (a test may never return)" >&2
+    failed+=("$target(timeout)")
+  elif [ "$status" -ne 0 ]; then
+    failed+=("$target")
+  fi
+  if [ ${#running[@]} -ne 0 ]; then echo "--- still running: ${running[*]}"; fi
 done
 
 if [ ${#failed[@]} -ne 0 ]; then

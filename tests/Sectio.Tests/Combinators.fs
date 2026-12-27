@@ -72,6 +72,13 @@ let tests =
                     assertThat detected (isEqualTo (Some 0))
             )
             test (
+                "not' leaves no log and lets a committed failure through",
+                fun _ ->
+                    let a = satisfy "a" ((=) 'a')
+                    assertThat (not' a [||] 0) (isEqualTo (None, Success((), 0)))
+                    assertThat (not' (abort: P<char, int>) [||] 0) (isEqualTo (None, Committed))
+            )
+            test (
                 "some requires at least one success",
                 fun _ ->
                     let a = satisfy "a" ((=) 'a')

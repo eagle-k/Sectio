@@ -71,5 +71,12 @@ let tests =
 
                     assertThat detected (isEqualTo (Some 0))
             )
+            test (
+                "some requires at least one success",
+                fun _ ->
+                    let a = satisfy "a" ((=) 'a')
+                    assertThat (runAll (some a) [| 'a'; 'a' |]) (isEqualTo (Ok [ 'a'; 'a' ]))
+                    assertThat (runAll (some a) [||]) (isEqualTo (Error(Expected(0, set [ "a" ]))))
+            )
         ]
     )

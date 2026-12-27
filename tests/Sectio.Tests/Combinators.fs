@@ -99,6 +99,9 @@ let tests =
                         "b"
                         "é"
                         "\uFF5E"
+                        // The high surrogate changes between these two: D800 DFFF, then D801 DC00.
+                        "\U000103FF"
+                        "\U00010400"
                         "\U0001F600"
                         "\U0001F601"
                     ]

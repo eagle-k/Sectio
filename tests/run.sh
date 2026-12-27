@@ -63,25 +63,30 @@ for target in "${targets[@]}"; do
   running[$!]="$target"
 done
 
-# Report each target as soon as it finishes.
+# Report each target as soon as it finishes. Poll instead of using `wait -n`:
+# bash 5.2's `wait -n` can miss children that ended together.
 failed=()
 while [ ${#running[@]} -ne 0 ]; do
-  status=0
-  wait -n -p pid "${!running[@]}" || status=$?
-  target="${running[$pid]}"
-  unset "running[$pid]"
+  for pid in "${!running[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then continue; fi
+    status=0
+    wait "$pid" || status=$?
+    target="${running[$pid]}"
+    unset "running[$pid]"
 
-  echo "=== $target (exit $status)"
-  cat "build/$target.log"
-  # 137: killed by SIGKILL, i.e. the limit was reached
-  if [ "$status" -eq 137 ]; then
-    echo
-    echo "TIMEOUT: $target did not finish within ${limit}s (a test may never return)" >&2
-    failed+=("$target(timeout)")
-  elif [ "$status" -ne 0 ]; then
-    failed+=("$target")
-  fi
-  if [ ${#running[@]} -ne 0 ]; then echo "--- still running: ${running[*]}"; fi
+    echo "=== $target (exit $status)"
+    cat "build/$target.log"
+    # 137: killed by SIGKILL, i.e. the limit was reached
+    if [ "$status" -eq 137 ]; then
+      echo
+      echo "TIMEOUT: $target did not finish within ${limit}s (a test may never return)" >&2
+      failed+=("$target(timeout)")
+    elif [ "$status" -ne 0 ]; then
+      failed+=("$target")
+    fi
+    if [ ${#running[@]} -ne 0 ]; then echo "--- still running: ${running[*]}"; fi
+  done
+  if [ ${#running[@]} -ne 0 ]; then sleep 0.2; fi
 done
 
 if [ ${#failed[@]} -ne 0 ]; then

@@ -1,0 +1,2 @@
+# Fantomas follows the symlinks in here into the Nix store and walks all of nixpkgs.
+.direnv/

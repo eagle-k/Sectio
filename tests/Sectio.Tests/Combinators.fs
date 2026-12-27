@@ -89,7 +89,20 @@ let tests =
                 "labels are ordered by code point",
                 fun _ ->
                     // In UTF-16, U+1F600 starts with the unit 0xD83D, which is below U+FF5E.
-                    let sorted = [ ""; "B"; "a"; "aa"; "a\uFF5E"; "a\U0001F600"; "b"; "é"; "\uFF5E"; "\U0001F600"; "\U0001F601" ]
+                    let sorted = [
+                        ""
+                        "B"
+                        "a"
+                        "aa"
+                        "a\uFF5E"
+                        "a\U0001F600"
+                        "b"
+                        "é"
+                        "\uFF5E"
+                        "\U0001F600"
+                        "\U0001F601"
+                    ]
+
                     assertThat (sortLabels (set (List.rev sorted))) (isEqualTo sorted)
 
                     for i, a in List.indexed sorted do

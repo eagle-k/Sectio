@@ -1,0 +1,56 @@
+# .NET build and package output
+[Bb]in/
+[Oo]bj/
+artifacts/
+*.binlog
+*.nupkg
+*.snupkg
+
+# Test, benchmark, and coverage output
+[Tt]est[Rr]esults/
+BenchmarkDotNet.Artifacts/
+coverage*.json
+coverage*.xml
+coverage*.info
+*.coverage
+*.coveragexml
+
+# Paket executables and restored dependencies
+# Track .paket/Paket.Restore.targets, paket.lock, and paket.references.
+/.paket/paket
+/.paket/paket.exe
+/paket-files/
+/packages/
+
+# Fable / Node.js
+node_modules/
+.fable/
+
+# direnv and local environment variables
+.direnv/
+.env
+
+# IDE and editor state
+.vs/
+.idea/
+.ionide/
+*.rsuser
+*.suo
+*.user
+*.sln.docstates
+*.sln.iml
+*.DotSettings.user
+*.swp
+
+# VS Code local state and shared project settings
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# OS metadata
+.DS_Store
+._*
+Thumbs.db
+[Dd]esktop.ini

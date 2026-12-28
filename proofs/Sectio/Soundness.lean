@@ -635,6 +635,17 @@ theorem many_terminates {g : Grammar T N} {p : Term T N A} {r : N (List A)}
       simp only [run] at hq
       exact ⟨n, by simp [run, runWith, Term.manyBody, Term.someOf, hq]⟩
 
+/-- `many p` never fails recoverably, whatever `p` is. -/
+theorem many_not_recoverable {g : Grammar T N} {p : Term T N A} {r : N (List A)}
+    (hr : g _ r = .manyBody p (.rule r)) {w : Array T} {i : Nat} (log : Log) :
+    ¬ Returns g (.rule r) w i (log, .recoverable) := by
+  intro h
+  obtain ⟨n, h⟩ := hr ▸ (Returns.rule_iff ..).mp h
+  simp only [run, Term.manyBody, runWith] at h
+  split at h
+  · simp at h
+  · next hne => exact hne _ h
+
 /-! ## Examples -/
 
 section Examples

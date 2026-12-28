@@ -583,6 +583,22 @@ def manyBody (p : Term T N A) (many : Term T N (List A)) : Term T N (List A) :=
 
 end Term
 
+/-- If `p` succeeds at `i` without consuming input, `many p` diverges at `i`. -/
+theorem many_diverges {g : Grammar T N} {p : Term T N A} {r : N (List A)}
+    (hr : g _ r = .manyBody p (.rule r)) {w : Array T} {i : Nat} {log : Log} {a : A}
+    (hp : Returns g p w i (log, .success a i)) (x) : ¬ Returns g (.rule r) w i x := by
+  rintro ⟨n, h⟩
+  induction n generalizing x with
+  | zero => simp [run, runWith, runRules] at h
+  | succ n ih =>
+    have hn : runRules g n _ r w i = none := Option.eq_none_iff_forall_ne_some.mpr ih
+    simp only [run, runWith, runRules, hr, Term.manyBody, Term.someOf] at h
+    cases hq : runWith (runRules g n) p w i with
+    | none => simp [hq] at h
+    | some y =>
+      obtain rfl := Returns.unique ⟨n, hq⟩ hp
+      simp [hq, hn] at h
+
 /-! ## Examples -/
 
 section Examples
@@ -654,14 +670,8 @@ private def manyGrammar : Grammar Char ManyRule
   == (some (0, ["digit"]), "recoverable", none)
 
 /-- Repeating a term that succeeds without consuming input diverges. -/
-example (w : Array Char) (i : Nat) (x) : ¬ Returns manyGrammar (.rule .units) w i x := by
-  rintro ⟨n, h⟩
-  induction n generalizing x with
-  | zero => simp [run, runWith, runRules] at h
-  | succ n ih =>
-    have hn : runRules manyGrammar n _ .units w i = none :=
-      Option.eq_none_iff_forall_ne_some.mpr ih
-    simp [run, runWith, runRules, manyGrammar, Term.manyBody, Term.someOf, hn] at h
+example (w : Array Char) (i : Nat) (x) : ¬ Returns manyGrammar (.rule .units) w i x :=
+  many_diverges rfl ⟨0, rfl⟩ x
 
 /-! ### Left recursion
 

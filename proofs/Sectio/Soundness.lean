@@ -599,6 +599,42 @@ theorem many_diverges {g : Grammar T N} {p : Term T N A} {r : N (List A)}
       obtain rfl := Returns.unique ⟨n, hq⟩ hp
       simp [hq, hn] at h
 
+/-- **Termination of `many`.** If `p` returns at every position from `i` on, and never succeeds
+without consuming input there, `many p` returns at `i`. -/
+theorem many_terminates {g : Grammar T N} {p : Term T N A} {r : N (List A)}
+    (hr : g _ r = .manyBody p (.rule r)) {w : Array T} {i : Nat} (hi : i ≤ w.size)
+    (hp : ∀ k, i ≤ k → k ≤ w.size →
+      ∃ log o, Returns g p w k (log, o) ∧ ∀ a, o ≠ .success a k) :
+    ∃ x, Returns g (.rule r) w i x := by
+  -- Every iteration leaves less input.
+  induction hd : w.size - i using Nat.strongRecOn generalizing i with
+  | ind d ih =>
+    subst hd
+    suffices h : ∃ n x, run g n (.manyBody p (.rule r)) w i = some x from
+      let ⟨n, x, h⟩ := h
+      ⟨x, (Returns.rule_iff ..).mpr ⟨n, hr ▸ h⟩⟩
+    obtain ⟨log, o, hq, hne⟩ := hp i (Nat.le_refl i) hi
+    cases o with
+    | success a j =>
+      have ⟨hij, hj⟩ := hq.bounds hi
+      have hlt : i < j := Nat.lt_of_le_of_ne hij fun e => hne a (e ▸ rfl)
+      obtain ⟨⟨log', o⟩, m, hm⟩ :=
+        ih (w.size - j) (by omega) hj (fun k hk => hp k (Nat.le_trans hij hk)) rfl
+      obtain ⟨n, hq⟩ := hq
+      have hq := run_le g (Nat.le_max_left n m) hq
+      have hm := run_le g (Nat.le_max_right n m) hm
+      refine ⟨max n m, ?_⟩
+      simp only [run, runWith] at hq hm
+      cases o <;> simp [run, runWith, Term.manyBody, Term.someOf, hq, hm]
+    | recoverable =>
+      obtain ⟨n, hq⟩ := hq
+      simp only [run] at hq
+      exact ⟨n, by simp [run, runWith, Term.manyBody, Term.someOf, hq]⟩
+    | committed =>
+      obtain ⟨n, hq⟩ := hq
+      simp only [run] at hq
+      exact ⟨n, by simp [run, runWith, Term.manyBody, Term.someOf, hq]⟩
+
 /-! ## Examples -/
 
 section Examples
@@ -672,6 +708,22 @@ private def manyGrammar : Grammar Char ManyRule
 /-- Repeating a term that succeeds without consuming input diverges. -/
 example (w : Array Char) (i : Nat) (x) : ¬ Returns manyGrammar (.rule .units) w i x :=
   many_diverges rfl ⟨0, rfl⟩ x
+
+/-- Repeating `digit` returns on every input, because `digit` consumes a character. -/
+example (w : Array Char) (i : Nat) (hi : i ≤ w.size) :
+    ∃ x, Returns manyGrammar (.rule .digits) w i x := by
+  refine many_terminates rfl hi fun k _ _ => ?_
+  cases hw : w[k]? with
+  | none =>
+    exact ⟨_, .recoverable, ⟨0, by simp [run, runWith, digit, Term.satisfy, hw]; rfl⟩, by simp⟩
+  | some c =>
+    cases hc : c.isDigit with
+    | false =>
+      exact ⟨_, .recoverable,
+        ⟨0, by simp [run, runWith, digit, Term.satisfy, hw, hc]; rfl⟩, by simp⟩
+    | true =>
+      exact ⟨_, .success c (k + 1),
+        ⟨0, by simp [run, runWith, digit, Term.satisfy, hw, hc]; rfl⟩, by simp⟩
 
 /-! ### Left recursion
 

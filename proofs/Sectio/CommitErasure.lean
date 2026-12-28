@@ -102,4 +102,51 @@ example :
       Returns noRules.uncommit t.uncommit #[] 0 (none, .success () 0) :=
   ⟨⟨0, rfl⟩, ⟨0, rfl⟩⟩
 
+/-- After erasing the commits, no term commits. -/
+theorem runWith_uncommit_ne_committed {ρ : ∀ A, N A → Parser T A}
+    (hρ : ∀ A (r : N A) w i log, ρ A r w i ≠ some (log, .committed))
+    (t : Term T N A) (w : Array T) (i : Nat) (log : Log) :
+    runWith ρ t.uncommit w i ≠ some (log, .committed) := by
+  intro h
+  induction t generalizing i log with
+  | pure a => simp [runWith, Term.uncommit] at h
+  | empty => simp [runWith, Term.uncommit] at h
+  | abort => simp [runWith, Term.uncommit] at h
+  | expected l => simp [runWith, Term.uncommit] at h
+  | item => simp only [runWith, Term.uncommit] at h; split at h <;> simp at h
+  | bind p k ihp ihk =>
+    simp only [runWith, Term.uncommit] at h
+    split at h
+    · simp at h
+    · obtain ⟨⟨log₂, o₂⟩, hk, heq⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨-, rfl⟩ := Prod.mk.inj heq
+      exact ihk _ _ _ hk
+    · simp at h
+    · next hp => exact ihp _ _ hp
+  | orElse p q ihp ihq =>
+    simp only [runWith, Term.uncommit] at h
+    split at h
+    · obtain ⟨⟨log₂, o₂⟩, hq, heq⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨-, rfl⟩ := Prod.mk.inj heq
+      exact ihq _ _ hq
+    · exact ihp _ _ h
+  | quiet p ih =>
+    obtain ⟨⟨log₁, o₁⟩, hp, heq⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj heq
+    exact ih _ _ hp
+  | label l p ih =>
+    obtain ⟨⟨log₁, o₁⟩, hp, heq⟩ := Option.map_eq_some_iff.mp h
+    cases log₁ <;> (obtain ⟨-, rfl⟩ := Prod.mk.inj heq; exact ih _ _ hp)
+  | rule r => exact hρ _ r _ _ _ h
+
+/-- `uncommit` leaves no commits behind. -/
+theorem uncommit_never_commits (g : Grammar T N) (t : Term T N A) (w : Array T) (i : Nat)
+    (log : Log) : ¬ Returns g.uncommit t.uncommit w i (log, .committed) := by
+  rintro ⟨n, h⟩
+  refine runWith_uncommit_ne_committed ?_ t w i log h
+  clear h
+  induction n with
+  | zero => intro _ _ _ _ _ h; simp [runRules] at h
+  | succ n ih => intro _ r _ _ _; exact runWith_uncommit_ne_committed ih (g _ r) _ _ _
+
 end Sectio

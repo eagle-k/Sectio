@@ -8,8 +8,8 @@ in a term and in all rules of a grammar, so that `must p` becomes `p ⊕ empty`.
 The theorem says that this changes nothing unless the parser commits:
 every other result stays the same, including its log.
 
-Nothing is said about parsers that commit. Without the commit,
-they may succeed, fail in another way, or diverge.
+If the parser commits, we only prove that it no longer does after the erasure
+(`uncommit_never_commits`): it may succeed, fail recoverably, or diverge.
 -/
 
 namespace Sectio

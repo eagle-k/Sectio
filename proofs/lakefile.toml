@@ -1,0 +1,5 @@
+name = "sectio-proofs"
+defaultTargets = ["Sectio"]
+
+[[lean_lib]]
+name = "Sectio"

@@ -2,10 +2,13 @@
   description = "Sectio development environment";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  # Only for Lean, whose stable releases reach nixos-26.11 late.
+  inputs.nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }: let
+  outputs = { self, nixpkgs, nixpkgs-unstable }: let
     system = "x86_64-linux";
     pkgs = import nixpkgs { inherit system; };
+    pkgs-unstable = import nixpkgs-unstable { inherit system; };
   in {
     devShells.${system}.default = pkgs.mkShell {
       packages = [
@@ -17,6 +20,8 @@
         pkgs.uv
         pkgs.beamPackages.erlang
         pkgs.beamPackages.rebar3
+        # Proofs
+        pkgs-unstable.lean4
       ];
     };
   };

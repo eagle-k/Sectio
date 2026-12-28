@@ -13,6 +13,9 @@ fsharp_newline_before_multiline_computation_expression = false
 [*.{fsproj,slnx,xml,props,targets,json,nix}]
 indent_size = 2
 
+[*.{lean,toml}]
+indent_size = 2
+
 [{flake.lock,paket.lock}]
 indent_size = 2
 

@@ -26,6 +26,9 @@ coverage*.info
 node_modules/
 .fable/
 
+# Lean / Lake
+.lake/
+
 # direnv and local environment variables
 .direnv/
 .env

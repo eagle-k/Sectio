@@ -217,8 +217,13 @@ private def minus : Term Char Char := .satisfy "-" (· == '-')
 
 -- `label` renames only the start position, while `opaque` hides everything.
 private def twoDigits : Term Char Char := .bind digit fun _ => digit
+#guard view (run (.label "number" twoDigits) #['x'] 0) == (some (0, ["number"]), "recoverable", none)
 #guard view (run (.label "number" twoDigits) #['7', 'x'] 0) == (some (1, ["digit"]), "recoverable", none)
 #guard view (run (.«opaque» "number" twoDigits) #['7', 'x'] 0) == (some (0, ["number"]), "recoverable", none)
+
+-- The farther log is kept, whichever branch it comes from.
+#guard view (run (.orElse twoDigits minus) #['7', 'x'] 0) == (some (1, ["digit"]), "recoverable", none)
+#guard view (run (.orElse minus twoDigits) #['7', 'x'] 0) == (some (1, ["digit"]), "recoverable", none)
 
 -- A committed failure inside `not` goes through.
 #guard view (run (.not (.must digit)) #['x'] 0) == (none, "committed", none)

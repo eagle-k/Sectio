@@ -22,6 +22,8 @@
         pkgs.beamPackages.rebar3
         # Proofs
         pkgs-unstable.lean4
+        # Sandbox for `lake check`
+        pkgs.bubblewrap
       ];
     };
   };

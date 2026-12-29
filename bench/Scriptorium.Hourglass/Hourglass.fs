@@ -10,8 +10,8 @@ open Scriptorium
 type BenchCase = {
     Name: string
     IsBaseline: bool
-    /// Runs the body this many times, at least once.
-    Run: int -> unit
+    /// Runs the body this many times, at least once, and returns the last result.
+    Run: int -> obj
 }
 
 type BenchList = {
@@ -111,7 +111,7 @@ module internal Measurement =
 
     let private timed (bench: BenchCase) (runs: int) : float =
         let start = Host.now ()
-        bench.Run runs
+        bench.Run runs |> ignore
         Host.now () - start
 
     /// Runs the bench until just-in-time compilers have settled.
@@ -132,7 +132,7 @@ module internal Measurement =
 
     let private allocated (bench: BenchCase) (runs: int) : float option =
         let before = Host.allocatedBytes ()
-        bench.Run runs
+        bench.Run runs |> ignore
 
         Option.map2 (fun before after -> (after - before) / float runs) before (Host.allocatedBytes ())
 
@@ -252,11 +252,14 @@ type Bench =
         IsBaseline = isBaseline
         Run =
             fun runs ->
-                // Keeping each result stops compilers from removing a body whose result is unused.
-                let result = ref (body ())
+                // Returning a result stops compilers from removing a body whose result is unused.
+                // Not a ref: on BEAM its contents would stay in the process dictionary after every sample.
+                let mutable result = body ()
 
                 for _ in 2..runs do
-                    result.Value <- body ()
+                    result <- body ()
+
+                box result
     }
 
     /// Measures how long body takes. Its result is ignored, but should depend on all the work to be measured.

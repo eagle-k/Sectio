@@ -22,6 +22,21 @@ let private failsAt position labels = Error(Expected(position, set labels))
 
 let private minus = char '-' |>> fun _ a b -> a - b
 
+/// A digit, in parentheses if the flag is set. Uses if without else, both in the middle and at the end.
+let private digitIn parentheses = parser {
+    if parentheses then
+        do! char '(' |>> ignore
+
+    let! a = digit
+
+    do! parser {
+        if parentheses then
+            do! char ')' |>> ignore
+    }
+
+    return a
+}
+
 // ---- A calculator: the rules refer to each other ----
 
 let private binary c f = char c |>> fun _ -> f
@@ -74,6 +89,11 @@ let tests =
                 (Parser.sepBy digit (char ',') .>> Parser.eof)
                 "1,2,"
                 (failsAt 4 [ "digit" ])
+            returns
+                "sepBy fails if an element commits"
+                (Parser.sepBy (char '1' .>> Parser.must (char ';')) (char ','))
+                "1;,1"
+                (failsAt 4 [ ";" ])
             returns "chainl1 combines from the left" (Parser.chainl1 digit minus) "9-3-2" (Ok(4, 5))
             returns "chainr1 combines from the right" (Parser.chainr1 digit minus) "9-3-2" (Ok(8, 5))
             returns "chainl1 leaves a trailing operator" (Parser.chainl1 digit minus) "9-3-" (Ok(6, 3))
@@ -90,6 +110,9 @@ let tests =
                 })
                 "1  2"
                 (Ok((1, 2), 4))
+            returns "if without else runs its body" (digitIn true) "(1)" (Ok(1, 3))
+            returns "if without else does nothing if the condition is false" (digitIn false) "1)" (Ok(1, 1))
+            returns "a failure in if without else is a failure of the whole" (digitIn true) "(1" (failsAt 2 [ ")" ])
             test (
                 "long chains do not overflow the stack",
                 fun _ ->

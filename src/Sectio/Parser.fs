@@ -195,7 +195,8 @@ module Parser =
 
             loop start)
 
-    /// One or more p, separated by sep. A separator that no p follows is not consumed.
+    /// One or more p, separated by sep. If p fails recoverably after a separator, that separator is not consumed.
+    /// A committed failure of sep or p makes the whole parser fail.
     /// Raises EmptyRepetition if sep and the p after it succeed without consuming input.
     let sepBy1 (p: Parser<'t, 'a>) (sep: Parser<'t, 's>) : Parser<'t, 'a list> =
         map2 (fun x xs -> x :: xs) p (many (keepRight sep p))
@@ -206,7 +207,8 @@ module Parser =
     let private operations (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) = many (map2 (fun f y -> f, y) op p)
 
     /// One or more p, separated by op. Combines the results from the left with the functions that op returns.
-    /// An operator that no p follows is not consumed.
+    /// If p fails recoverably after an operator, that operator is not consumed.
+    /// A committed failure of op or p makes the whole parser fail.
     /// Raises EmptyRepetition if op and the p after it succeed without consuming input.
     let chainl1 (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) : Parser<'t, 'a> =
         map2 (List.fold (fun x (f, y) -> f x y)) p (operations p op)
@@ -255,6 +257,12 @@ type ParserBuilder internal () =
     member _.Bind(p: Parser<'t, 'a>, k: 'a -> Parser<'t, 'b>) : Parser<'t, 'b> = Parser.bind p k
     member _.Return(a: 'a) : Parser<'t, 'a> = Parser.succeed a
     member _.ReturnFrom(p: Parser<'t, 'a>) : Parser<'t, 'a> = p
+
+    /// The missing else branch of an if.
+    member _.Zero() : Parser<'t, unit> = Parser.succeed ()
+
+    /// Continues after an if without else.
+    member _.Combine(p: Parser<'t, unit>, q: Parser<'t, 'a>) : Parser<'t, 'a> = Parser.keepRight p q
 
     /// The body is built when the parser runs, so rules that are functions can refer to themselves.
     member _.Delay(f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> = Parser.delay f

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the benchmarks on every target, one at a time so that they do not disturb each other.
 # TypeScript is left out: its output is the JavaScript one plus types, and tsx wraps every function to keep its
-# name, which made the reference implementation six times slower.
+# name, which made the reference implementation five times slower.
 # Usage: bench/run.sh [dotnet|js|py|beam]...
 set -euo pipefail
 
@@ -37,9 +37,14 @@ run_target() {
   esac
 }
 
-dotnet tool restore >/dev/null
-dotnet restore >/dev/null
 mkdir -p build
+
+# dotnet reports errors on standard output, so show it if restoring fails.
+if ! { dotnet tool restore && dotnet restore; } >build/restore.log 2>&1; then
+  cat build/restore.log >&2
+  echo "Restoring packages failed" >&2
+  exit 1
+fi
 
 # Build everything first, in parallel, so that nothing else is running while measuring.
 declare -A builds=() # target -> pid

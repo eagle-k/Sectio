@@ -58,8 +58,9 @@ node_modules/
 Thumbs.db
 [Dd]esktop.ini
 
-# Fable test output and Python environment
+# Fable test and benchmark output and Python environment
 /tests/*/build/
+/bench/*/build/
 .venv/
 __pycache__/
 

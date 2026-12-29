@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/bench/">
+    <Project Path="bench/Scriptorium.Hourglass/Scriptorium.Hourglass.fsproj" />
+    <Project Path="bench/Sectio.Bench/Sectio.Bench.fsproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Sectio/Sectio.fsproj" />
   </Folder>

@@ -2,8 +2,6 @@
 /// Written for clarity; performance is not a goal.
 module Sectio.Reference
 
-open Sectio
-
 // ---- Logs and outcomes ----
 
 /// None is the empty log. Some(k, X) means "at position k, one of X was expected".

@@ -1,19 +1,19 @@
-/// Text tokens and parse errors.
-module Sectio
+namespace Sectio
 
 // ---- Unicode scalar values ----
 
-/// The code points of s. Depending on the target, a char is a UTF-16 code unit or a whole code point,
-/// so surrogate pairs are combined where they occur. An unpaired surrogate counts as a code point.
-let private codePoints (s: string) : int list =
-    let rec loop acc units =
-        match units with
-        | hi :: lo :: rest when 0xD800 <= hi && hi <= 0xDBFF && 0xDC00 <= lo && lo <= 0xDFFF ->
-            loop (0x10000 + (hi - 0xD800) * 0x400 + (lo - 0xDC00) :: acc) rest
-        | c :: rest -> loop (c :: acc) rest
-        | [] -> List.rev acc
+module internal CodePoints =
+    /// The code points of s. Depending on the target, a char is a UTF-16 code unit or a whole code point,
+    /// so surrogate pairs are combined where they occur. An unpaired surrogate counts as a code point.
+    let ofString (s: string) : int list =
+        let rec loop acc units =
+            match units with
+            | hi :: lo :: rest when 0xD800 <= hi && hi <= 0xDBFF && 0xDC00 <= lo && lo <= 0xDFFF ->
+                loop (0x10000 + (hi - 0xD800) * 0x400 + (lo - 0xDC00) :: acc) rest
+            | c :: rest -> loop (c :: acc) rest
+            | [] -> List.rev acc
 
-    s.ToCharArray() |> Array.toList |> List.map int |> loop []
+        s.ToCharArray() |> Array.toList |> List.map int |> loop []
 
 /// A Unicode scalar value: any code point except the surrogates U+D800 to U+DFFF.
 /// This is the token type for text. Unlike char, it means the same on every target, so positions do too.
@@ -45,7 +45,7 @@ module Scalar =
                 | Some scalar -> loop (scalar :: acc) rest
                 | None -> None
 
-        loop [] (codePoints s)
+        loop [] (CodePoints.ofString s)
 
 // ---- Errors ----
 
@@ -53,26 +53,29 @@ type ParseError =
     | Expected of position: int * labels: Set<string>
     | Unexplained // failed with an empty log
 
-/// Compares labels lexicographically by Unicode code point.
-/// The built-in string comparison is avoided because its order differs between targets.
-let compareLabels (a: string) (b: string) : int =
-    let rec loop (xs: int list) (ys: int list) =
-        match xs, ys with
-        | [], [] -> 0
-        | [], _ -> -1
-        | _, [] -> 1
-        | x :: xs, y :: ys ->
-            if x < y then -1
-            elif x > y then 1
-            else loop xs ys
+/// Opened automatically together with the namespace.
+[<AutoOpen>]
+module Errors =
+    /// Compares labels lexicographically by Unicode code point.
+    /// The built-in string comparison is avoided because its order differs between targets.
+    let compareLabels (a: string) (b: string) : int =
+        let rec loop (xs: int list) (ys: int list) =
+            match xs, ys with
+            | [], [] -> 0
+            | [], _ -> -1
+            | _, [] -> 1
+            | x :: xs, y :: ys ->
+                if x < y then -1
+                elif x > y then 1
+                else loop xs ys
 
-    loop (codePoints a) (codePoints b)
+        loop (CodePoints.ofString a) (CodePoints.ofString b)
 
-/// Lists labels in the order of compareLabels. Iterating over the set directly uses the target's own order.
-let sortLabels (labels: Set<string>) : string list =
-    labels |> Set.toList |> List.sortWith compareLabels
+    /// Lists labels in the order of compareLabels. Iterating over the set directly uses the target's own order.
+    let sortLabels (labels: Set<string>) : string list =
+        labels |> Set.toList |> List.sortWith compareLabels
 
-let formatError =
-    function
-    | Expected(k, labels) -> $"""position {k}: expected {String.concat " or " (sortLabels labels)}"""
-    | Unexplained -> "parsing failed"
+    let formatError =
+        function
+        | Expected(k, labels) -> $"""position {k}: expected {String.concat " or " (sortLabels labels)}"""
+        | Unexplained -> "parsing failed"

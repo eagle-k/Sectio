@@ -6,7 +6,6 @@ open Hedgehog.FSharp
 open Scriptorium.Quill.Configurers
 open Scriptorium.Hedgehog
 open type Scriptorium.Quill.Test
-open Sectio
 open Sectio.Reference
 open Sectio.Tests.Combinators
 

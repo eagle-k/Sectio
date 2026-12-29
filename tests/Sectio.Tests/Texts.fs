@@ -162,6 +162,8 @@ let tests =
             calculates "1 + 1 = 2" (Ok 1)
             calculates "1 = 1 = 1" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
             calculates "1 2" (failsAt 2 [ "\"!\""; "operator"; "end of input" ])
+            calculates "1 + 2 3" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
+            calculates "2 ^ 3 4" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
             calculates "2 * " (failsAt 4 [ "\"-\""; "integer"; "\"(\"" ])
             readsJson
                 "nested values"

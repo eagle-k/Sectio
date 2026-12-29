@@ -168,35 +168,41 @@ type Op<'t, 'a> =
     | Prefix of P<'t, 'a -> 'a>
     | Postfix of P<'t, 'a -> 'a>
 
-/// Each level is, with the operators of that level joined by orElse:
+/// Each level is, with the operators of that level joined by orElse and each kind of infix operator labelled "operator":
 ///   operand = optional prefix, term, optional postfix
-///   level   = bind operand (fun x -> label "operator" (rights x <+> lefts x <+> nons x <+> succeed x))
+///   level   = bind operand (fun x -> rights x <+> lefts x <+> nons x <+> succeed x)
 /// where rights, lefts and nons read at least one infix operator and an operand after each.
 let makeExprParser (term: P<'t, 'a>) (table: Op<'t, 'a> list list) : P<'t, 'a> =
     let addLevel term operators =
         let infixN =
-            choice [
-                for o in operators do
-                    match o with
-                    | InfixN op -> op
-                    | _ -> ()
-            ]
+            label
+                "operator"
+                (choice [
+                    for o in operators do
+                        match o with
+                        | InfixN op -> op
+                        | _ -> ()
+                ])
 
         let infixL =
-            choice [
-                for o in operators do
-                    match o with
-                    | InfixL op -> op
-                    | _ -> ()
-            ]
+            label
+                "operator"
+                (choice [
+                    for o in operators do
+                        match o with
+                        | InfixL op -> op
+                        | _ -> ()
+                ])
 
         let infixR =
-            choice [
-                for o in operators do
-                    match o with
-                    | InfixR op -> op
-                    | _ -> ()
-            ]
+            label
+                "operator"
+                (choice [
+                    for o in operators do
+                        match o with
+                        | InfixR op -> op
+                        | _ -> ()
+                ])
 
         let prefix =
             choice [
@@ -233,11 +239,9 @@ let makeExprParser (term: P<'t, 'a>) (table: Op<'t, 'a> list list) : P<'t, 'a> =
             | (f, y) :: rest -> f x (right y rest)
 
         bind operand (fun x ->
-            label
-                "operator"
-                (orElse
-                    (continued right infixR x)
-                    (orElse (continued left infixL x) (orElse (map2 (fun f y -> f x y) infixN operand) (succeed x)))))
+            orElse
+                (continued right infixR x)
+                (orElse (continued left infixL x) (orElse (map2 (fun f y -> f x y) infixN operand) (succeed x))))
 
     List.fold addLevel term table
 

@@ -242,18 +242,21 @@ module Parser =
     let private addPrecedenceLevel (term: Parser<'t, 'a>) (operators: Operator<'t, 'a> list) : Parser<'t, 'a> =
         let select chooser = choice (List.choose chooser operators)
 
+        // Labels the operators themselves, so that later operators of a chain are covered too.
+        let selectInfix chooser = label "operator" (select chooser)
+
         let nons =
-            select (function
+            selectInfix (function
                 | Operator.InfixN op -> Some op
                 | _ -> None)
 
         let lefts =
-            select (function
+            selectInfix (function
                 | Operator.InfixL op -> Some op
                 | _ -> None)
 
         let rights =
-            select (function
+            selectInfix (function
                 | Operator.InfixR op -> Some op
                 | _ -> None)
 
@@ -283,14 +286,12 @@ module Parser =
                         (optional postfixes)))
 
         bind operand (fun x ->
-            label
-                "operator"
-                (choice [
-                    map (combineRight x) (some (operation operand rights))
-                    map (combineLeft x) (some (operation operand lefts))
-                    map (fun (f, y) -> f x y) (operation operand nons)
-                    succeed x
-                ]))
+            choice [
+                map (combineRight x) (some (operation operand rights))
+                map (combineLeft x) (some (operation operand lefts))
+                map (fun (f, y) -> f x y) (operation operand nons)
+                succeed x
+            ])
 
     /// Expressions made of term and the operators in table. Each inner list holds operators of the same precedence,
     /// and the lists are ordered from the tightest binding to the loosest.

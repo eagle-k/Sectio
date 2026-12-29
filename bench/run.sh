@@ -32,7 +32,8 @@ run_target() {
     js) node --expose-gc build/js/Main.js ;;
     py) uv run --frozen python build/py/main.py ;;
     beam)
-      ERL_LIBS="$PWD/build/beam/_build/default/lib" erl -noshell -eval 'main:main([])' -s init stop
+      # +Bd: stop on Ctrl-C instead of opening a menu.
+      ERL_LIBS="$PWD/build/beam/_build/default/lib" erl +Bd -noshell -eval 'main:main([])' -s init stop
       ;;
   esac
 }

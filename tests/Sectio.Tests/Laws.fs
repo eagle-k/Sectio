@@ -127,8 +127,8 @@ let private law1KH name f =
 
 /// The recursive definition of many.
 let rec private manySpec (p: P<char, int>) : P<char, int list> =
-    (p >>= fun x -> delay (fun () -> manySpec p) >>= fun xs -> pure' (x :: xs))
-    <+> pure' []
+    (p >>= fun x -> delay (fun () -> manySpec p) >>= fun xs -> succeed (x :: xs))
+    <+> succeed []
 
 /// Turns successes that consume nothing into recoverable failures, so that many never diverges.
 let private consuming (p: P<char, int>) : P<char, int> =
@@ -147,8 +147,8 @@ let tests =
             testList (
                 "Monad",
                 [
-                    law1K "left identity" (fun _ k -> same (pure' 1 >>= k) (k 1))
-                    law1 "right identity" (fun p -> same (p >>= pure') p)
+                    law1K "left identity" (fun _ k -> same (succeed 1 >>= k) (k 1))
+                    law1 "right identity" (fun p -> same (p >>= succeed) p)
                     law1KH "associativity" (fun p k h -> same ((p >>= k) >>= h) (p >>= fun a -> k a >>= h))
                 ]
             )
@@ -158,7 +158,7 @@ let tests =
                     law3 "associativity" (fun p q r -> same ((p <+> q) <+> r) (p <+> (q <+> r)))
                     law1 "identity" (fun p -> same (empty <+> p) p && same (p <+> empty) p)
                     law1 "idempotence" (fun p -> same (p <+> p) p)
-                    law1 "left absorption" (fun p -> same (pure' 1 <+> p) (pure' 1))
+                    law1 "left absorption" (fun p -> same (succeed 1 <+> p) (succeed 1))
                     law1KH "left factoring" (fun p k h -> same (p >>= fun a -> k a <+> h a) ((p >>= k) <+> (p >>= h)))
                 ]
             )
@@ -202,7 +202,7 @@ let tests =
                         && invariant (p <+> q)
                         && invariant (quiet p)
                         && invariant (label "L" p)
-                        && invariant (not' p))
+                        && invariant (notFollowedBy p))
                 ]
             )
             testList (

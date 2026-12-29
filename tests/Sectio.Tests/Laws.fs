@@ -130,6 +130,30 @@ let rec private manySpec (p: P<char, int>) : P<char, int list> =
     (p >>= fun x -> delay (fun () -> manySpec p) >>= fun xs -> succeed (x :: xs))
     <+> succeed []
 
+/// The recursive definition of chainl1.
+let private chainl1Spec (p: P<char, int>) (op: P<char, int -> int -> int>) : P<char, int> =
+    let rec rest x =
+        (op >>= fun f -> p >>= fun y -> rest (f x y)) <+> succeed x
+
+    p >>= rest
+
+/// The recursive definition of chainr1.
+let rec private chainr1Spec (p: P<char, int>) (op: P<char, int -> int -> int>) : P<char, int> =
+    p
+    >>= fun x ->
+        (op >>= fun f -> delay (fun () -> chainr1Spec p op) >>= fun y -> succeed (f x y))
+        <+> succeed x
+
+/// Two operators that are neither associative nor commutative.
+let private toOperator (p: P<char, int>) : P<char, int -> int -> int> =
+    map
+        (fun n ->
+            if n = 0 then
+                (fun a b -> a - b)
+            else
+                (fun a b -> 2 * a + 3 * b + 1))
+        p
+
 /// Turns successes that consume nothing into recoverable failures, so that many never diverges.
 let private consuming (p: P<char, int>) : P<char, int> =
     fun w i ->
@@ -211,6 +235,14 @@ let tests =
                     law1 "the loop agrees with the recursive definition" (fun p ->
                         let p = consuming p
                         same (many p) (manySpec p))
+                ]
+            )
+            testList (
+                "chainl1 and chainr1",
+                [
+                    law2 "agree with their recursive definitions" (fun p op ->
+                        let op = toOperator (consuming op)
+                        same (chainl1 p op) (chainl1Spec p op) && same (chainr1 p op) (chainr1Spec p op))
                 ]
             )
         ]

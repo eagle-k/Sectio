@@ -119,6 +119,23 @@ module Parser =
 
     let map (f: 'a -> 'b) (p: Parser<'t, 'a>) : Parser<'t, 'b> = bind p (fun a -> succeed (f a))
 
+    /// Runs p, then q, and combines their results with f.
+    let map2 (f: 'a -> 'b -> 'c) (p: Parser<'t, 'a>) (q: Parser<'t, 'b>) : Parser<'t, 'c> =
+        bind p (fun a -> map (fun b -> f a b) q)
+
+    /// Runs p, then q, and returns the result of p.
+    let keepLeft (p: Parser<'t, 'a>) (q: Parser<'t, 'b>) : Parser<'t, 'a> = map2 (fun a _ -> a) p q
+
+    /// Runs p, then q, and returns the result of q.
+    let keepRight (p: Parser<'t, 'a>) (q: Parser<'t, 'b>) : Parser<'t, 'b> = bind p (fun _ -> q)
+
+    /// Runs opening, p and closing in this order, and returns the result of p.
+    let between (opening: Parser<'t, 'o>) (closing: Parser<'t, 'c>) (p: Parser<'t, 'a>) : Parser<'t, 'a> =
+        keepRight opening (keepLeft p closing)
+
+    /// Tries the parsers in order until one does not fail recoverably. Same as empty if there are none.
+    let choice (ps: Parser<'t, 'a> list) : Parser<'t, 'a> = List.foldBack orElse ps empty
+
     /// Turns a recoverable failure of p into a committed one. Only p itself is affected.
     let must (p: Parser<'t, 'a>) : Parser<'t, 'a> = orElse p abort
 
@@ -127,6 +144,9 @@ module Parser =
         orElse (bind item (fun t -> if f t then succeed t else empty)) (expected label)
 
     let optional (p: Parser<'t, 'a>) : Parser<'t, 'a option> = orElse (map Some p) (succeed None)
+
+    /// Returns a without consuming input if p fails recoverably.
+    let option (a: 'a) (p: Parser<'t, 'a>) : Parser<'t, 'a> = orElse p (succeed a)
 
     /// Succeeds without consuming input if p fails recoverably, and fails recoverably if p succeeds.
     /// If p fails with a committed failure, so does this parser. Nothing is reported as expected.
@@ -163,6 +183,48 @@ module Parser =
     let some (p: Parser<'t, 'a>) : Parser<'t, 'a list> =
         bind p (fun x -> map (fun xs -> x :: xs) (many p))
 
+    /// Zero or more repetitions of p, without collecting the results. Raises EmptyRepetition in the same case as many.
+    let skipMany (Parser p: Parser<'t, 'a>) : Parser<'t, unit> =
+        Parser(fun run start ->
+            let rec loop i =
+                match p run i with
+                | Success(_, j) when j = i -> raise (EmptyRepetition i)
+                | Success(_, j) -> loop j
+                | Recoverable -> Success((), i)
+                | Committed -> Committed
+
+            loop start)
+
+    /// One or more p, separated by sep. If p fails recoverably after a separator, that separator is not consumed.
+    /// A committed failure of sep or p makes the whole parser fail.
+    /// Raises EmptyRepetition if sep and the p after it succeed without consuming input.
+    let sepBy1 (p: Parser<'t, 'a>) (sep: Parser<'t, 's>) : Parser<'t, 'a list> =
+        map2 (fun x xs -> x :: xs) p (many (keepRight sep p))
+
+    /// Zero or more p, separated by sep. Treats separators in the same way as sepBy1.
+    let sepBy (p: Parser<'t, 'a>) (sep: Parser<'t, 's>) : Parser<'t, 'a list> = option [] (sepBy1 p sep)
+
+    let private operations (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) = many (map2 (fun f y -> f, y) op p)
+
+    /// One or more p, separated by op. Combines the results from the left with the functions that op returns.
+    /// If p fails recoverably after an operator, that operator is not consumed.
+    /// A committed failure of op or p makes the whole parser fail.
+    /// Raises EmptyRepetition if op and the p after it succeed without consuming input.
+    let chainl1 (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) : Parser<'t, 'a> =
+        map2 (List.fold (fun x (f, y) -> f x y)) p (operations p op)
+
+    /// Like chainl1, but combines the results from the right.
+    let chainr1 (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) : Parser<'t, 'a> =
+        map2
+            (fun first rest ->
+                // Pair each operator with its left operand, last operator first. This avoids deep recursion.
+                let last, pending =
+                    List.fold (fun (x, pending) (f, y) -> y, (x, f) :: pending) (first, []) rest
+
+                List.fold (fun y (x, f) -> f x y) last pending)
+            p
+            (operations p op)
+
     // ---- Running parsers ----
 
     /// Parses from the beginning and returns the result with the next position. Input may be left over.
@@ -189,3 +251,35 @@ module Parser =
     /// Requires the whole input to be consumed.
     let runAll (p: Parser<'t, 'a>) (input: 't[]) : Result<'a, ParseError> =
         runPrefix (bind p (fun a -> map (fun () -> a) eof)) input |> Result.map fst
+
+/// The type of parser { ... }.
+type ParserBuilder internal () =
+    member _.Bind(p: Parser<'t, 'a>, k: 'a -> Parser<'t, 'b>) : Parser<'t, 'b> = Parser.bind p k
+    member _.Return(a: 'a) : Parser<'t, 'a> = Parser.succeed a
+    member _.ReturnFrom(p: Parser<'t, 'a>) : Parser<'t, 'a> = p
+
+    /// The missing else branch of an if.
+    member _.Zero() : Parser<'t, unit> = Parser.succeed ()
+
+    /// Continues after an if without else.
+    member _.Combine(p: Parser<'t, unit>, q: Parser<'t, 'a>) : Parser<'t, 'a> = Parser.keepRight p q
+
+    /// The body is built when the parser runs, so rules that are functions can refer to themselves.
+    member _.Delay(f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> = Parser.delay f
+
+/// Opened automatically together with the namespace.
+[<AutoOpen>]
+module ParserSyntax =
+    /// Writes parsers in sequence: let! runs a parser and names its result, return gives the result of the whole.
+    let parser = ParserBuilder()
+
+/// Operators for the functions in Parser. Not opened automatically.
+module Operators =
+    /// Same as Parser.map with the arguments swapped.
+    let (|>>) (p: Parser<'t, 'a>) (f: 'a -> 'b) : Parser<'t, 'b> = Parser.map f p
+
+    /// Same as Parser.keepLeft.
+    let (.>>) (p: Parser<'t, 'a>) (q: Parser<'t, 'b>) : Parser<'t, 'a> = Parser.keepLeft p q
+
+    /// Same as Parser.keepRight.
+    let (>>.) (p: Parser<'t, 'a>) (q: Parser<'t, 'b>) : Parser<'t, 'b> = Parser.keepRight p q

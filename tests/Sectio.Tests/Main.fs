@@ -6,6 +6,7 @@ open type Scriptorium.Quill.Runner
 let main _ =
     runTests [
         Combinators.tests
+        Derived.tests
         Scalars.tests
         Lambda.tests
         Agreement.tests

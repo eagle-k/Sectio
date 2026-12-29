@@ -3,3 +3,4 @@ defaultTargets = ["Sectio"]
 
 [[lean_lib]]
 name = "Sectio"
+globs = ["Sectio.*"]

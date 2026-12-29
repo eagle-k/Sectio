@@ -12,6 +12,8 @@
     <Compile Include="Laws.fs" />
     <Compile Include="Lambda.fs" />
     <Compile Include="LambdaProperties.fs" />
+    <Compile Include="Agreement.fs" />
+    <Compile Include="AgreementProperties.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
   <ItemGroup>

@@ -105,8 +105,6 @@ let eof<'t> : P<'t, unit> = orElse (notFollowedBy item) (expected "end of input"
 /// same position, l appears in that error too.
 let opaque l p = orElse (expected l) (quiet p)
 
-exception EmptyRepetition of position: int
-
 /// Zero or more repetitions of p, implemented as a loop but equivalent to the recursive definition
 ///   many p = orElse (some p) (succeed [])
 /// If p succeeds without consuming input, the semantics is divergence. The exception is not part

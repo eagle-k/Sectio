@@ -53,6 +53,10 @@ type ParseError =
     | Expected of position: int * labels: Set<string>
     | Unexplained // failed with an empty log
 
+/// Raised when a repeated parser succeeds without consuming input, because the repetition would never end.
+/// This is a mistake in the grammar, not in the input, so it is not a ParseError.
+exception EmptyRepetition of position: int
+
 /// Opened automatically together with the namespace.
 [<AutoOpen>]
 module Errors =

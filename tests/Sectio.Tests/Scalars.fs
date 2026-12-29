@@ -56,6 +56,7 @@ let tests =
                             [ 0xDE00 ]
                             [ 0x61; 0xD83D; 0x62 ]
                             [ 0xDE00; 0xD83D ]
+                            [ 0xD83D; 0xD83D ]
                             [ 0xD83D; 0xD83D; 0xDE00 ]
                         ] do
                         // Not String.concat: on Python, Fable 5.28.0 turns an unpaired surrogate into U+FFFD there.

@@ -157,6 +157,7 @@ module Scalar =
     let value (ScalarValue codePoint) : int = codePoint
 
     /// The scalar values of s, or None if s contains an unpaired surrogate.
+    /// On BEAM, s must be valid UTF-8: invalid bytes raise an exception instead of returning None.
     let tryOfString (s: string) : Scalar[] option =
         let rec loop acc codePoints =
             match codePoints with

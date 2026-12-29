@@ -6,6 +6,7 @@ open type Scriptorium.Quill.Runner
 let main _ =
     runTests [
         Combinators.tests
+        Scalars.tests
         Lambda.tests
 
         // Property-based tests are deliberately left out on BEAM: the Erlang code that Fable 5.28.0

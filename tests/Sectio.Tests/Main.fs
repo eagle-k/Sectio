@@ -8,6 +8,7 @@ let main _ =
         Combinators.tests
         Scalars.tests
         Lambda.tests
+        Agreement.tests
 
         // Property-based tests are deliberately left out on BEAM: the Erlang code that Fable 5.28.0
         // generates for Hedgehog 2.0.4 calls an undefined function (to_string/1) and does not compile.
@@ -15,5 +16,6 @@ let main _ =
 #if !FABLE_COMPILER_BEAM
         Laws.tests
         LambdaProperties.tests
+        AgreementProperties.tests
 #endif
     ]

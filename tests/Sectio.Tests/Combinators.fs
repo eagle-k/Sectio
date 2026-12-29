@@ -43,8 +43,8 @@ let tests =
                 "right distributivity of choice does not hold",
                 fun _ ->
                     // Once p succeeds, a failure of k does not backtrack into q.
-                    let p, q = pure' 0, pure' 1
-                    let k n : P<char, int> = if n = 0 then empty else pure' n
+                    let p, q = succeed 0, succeed 1
+                    let k n : P<char, int> = if n = 0 then empty else succeed n
                     assertThat (same ((p <+> q) >>= k) ((p >>= k) <+> (q >>= k))) isFalse
             )
             test (
@@ -57,7 +57,7 @@ let tests =
                 "invariants hold for primitives",
                 fun _ ->
                     assertThat (invariant item) isTrue
-                    assertThat (invariant (pure' 0)) isTrue
+                    assertThat (invariant (succeed 0)) isTrue
                     assertThat (invariant (expected "x": P<char, int>)) isTrue
             )
             test (
@@ -65,7 +65,7 @@ let tests =
                 fun _ ->
                     let detected =
                         try
-                            many (pure' 0: P<char, int>) [||] 0 |> ignore
+                            many (succeed 0: P<char, int>) [||] 0 |> ignore
                             None
                         with EmptyRepetition i ->
                             Some i
@@ -73,11 +73,11 @@ let tests =
                     assertThat detected (isEqualTo (Some 0))
             )
             test (
-                "not' leaves no log and lets a committed failure through",
+                "notFollowedBy leaves no log and lets a committed failure through",
                 fun _ ->
                     let a = satisfy "a" ((=) 'a')
-                    assertThat (not' a [||] 0) (isEqualTo (None, Success((), 0)))
-                    assertThat (not' (abort: P<char, int>) [||] 0) (isEqualTo (None, Committed))
+                    assertThat (notFollowedBy a [||] 0) (isEqualTo (None, Success((), 0)))
+                    assertThat (notFollowedBy (abort: P<char, int>) [||] 0) (isEqualTo (None, Committed))
             )
             test (
                 "some requires at least one success",

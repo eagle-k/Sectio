@@ -14,7 +14,10 @@ type Spec<'a> = char[] -> int -> ('a * int) list
 type G<'a> = { P: P<char, 'a>; S: Spec<'a> }
 
 module G =
-    let pure' a = { P = pure' a; S = fun _ i -> [ a, i ] }
+    let succeed a = {
+        P = succeed a
+        S = fun _ i -> [ a, i ]
+    }
 
     let bind g k = {
         P = bind g.P (fun a -> (k a).P)
@@ -26,15 +29,15 @@ module G =
         S = fun w i -> g.S w i @ h.S w i
     }
 
-    let map f g = bind g (f >> pure')
+    let map f g = bind g (f >> succeed)
 
     let sat l f = {
         P = satisfy l f
         S = fun (w: char[]) i -> if i < w.Length && f w[i] then [ w[i], i + 1 ] else []
     }
 
-    let not' g = {
-        P = not' g.P
+    let notFollowedBy g = {
+        P = notFollowedBy g.P
         S = fun _ i -> [ (), i ]
     }
 
@@ -44,7 +47,7 @@ module G =
     let must g = { g with P = must g.P }
 
     let guard f g =
-        bind g (fun a -> if f a then pure' a else { P = empty; S = fun _ _ -> [] })
+        bind g (fun a -> if f a then succeed a else { P = empty; S = fun _ _ -> [] })
 
     let delay f = {
         P = delay (fun () -> (f ()).P)
@@ -64,7 +67,7 @@ module G =
 
 type Builder() =
     member _.Bind(g, k) = G.bind g k
-    member _.Return a = G.pure' a
+    member _.Return a = G.succeed a
     member _.ReturnFrom(g: G<_>) = g
 
 let g = Builder()
@@ -111,14 +114,14 @@ let private grammar (m: Must) =
 
     let keyword (k: string) =
         let chars =
-            Seq.foldBack (fun ch rest -> G.bind (G.sat "" ((=) ch)) (fun _ -> rest)) k (G.pure' ())
+            Seq.foldBack (fun ch rest -> G.bind (G.sat "" ((=) ch)) (fun _ -> rest)) k (G.succeed ())
 
         token (
             G.opaque
                 k
                 (g {
                     let! _ = chars
-                    return! G.not' letter
+                    return! G.notFollowedBy letter
                 })
         )
 

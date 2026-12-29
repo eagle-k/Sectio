@@ -32,7 +32,7 @@ let join (a: Log) (b: Log) : Log =
 
 // ---- Primitives ----
 
-let pure' (a: 'a) : P<'t, 'a> = fun _ i -> None, Success(a, i)
+let succeed (a: 'a) : P<'t, 'a> = fun _ i -> None, Success(a, i)
 let empty<'t, 'a> : P<'t, 'a> = fun _ _ -> None, Recoverable
 let abort<'t, 'a> : P<'t, 'a> = fun _ _ -> None, Committed
 
@@ -78,24 +78,26 @@ let delay (f: unit -> P<'t, 'a>) : P<'t, 'a> = fun w i -> f () w i
 
 // ---- Derived combinators ----
 
-let map f p = bind p (fun a -> pure' (f a))
+let map f p = bind p (fun a -> succeed (f a))
 
 /// Turns a recoverable failure of p into a committed one. Only p itself is affected.
 let must p = orElse p abort
 
 let satisfy label f =
-    orElse (bind item (fun t -> if f t then pure' t else empty)) (expected label)
+    orElse (bind item (fun t -> if f t then succeed t else empty)) (expected label)
 
-let optional p = orElse (map Some p) (pure' None)
+let optional p = orElse (map Some p) (succeed None)
 
-let not' p : P<'t, unit> =
+/// Succeeds without consuming input if p fails recoverably, and fails recoverably if p succeeds.
+/// If p fails with Committed, so does this parser. The log is always empty.
+let notFollowedBy p : P<'t, unit> =
     quiet (
         bind (optional p) (function
-            | None -> pure' ()
+            | None -> succeed ()
             | Some _ -> empty)
     )
 
-let eof<'t> : P<'t, unit> = orElse (not' item) (expected "end of input")
+let eof<'t> : P<'t, unit> = orElse (notFollowedBy item) (expected "end of input")
 
 /// Hides the internals of p: any failure is reported only as "l was expected at the start position".
 /// The expectation is recorded first, so the reason survives even if p fails with Committed.
@@ -106,7 +108,7 @@ let opaque l p = orElse (expected l) (quiet p)
 exception EmptyRepetition of position: int
 
 /// Zero or more repetitions of p, implemented as a loop but equivalent to the recursive definition
-///   many p = orElse (some p) (pure' [])
+///   many p = orElse (some p) (succeed [])
 /// If p succeeds without consuming input, the semantics is divergence. The exception is not part
 /// of the semantics; it is a safeguard added by the implementation to avoid an infinite loop.
 let many (p: P<'t, 'a>) : P<'t, 'a list> =

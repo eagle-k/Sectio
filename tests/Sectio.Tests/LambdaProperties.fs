@@ -6,6 +6,7 @@ open Hedgehog.FSharp
 open Scriptorium.Hedgehog
 open type Scriptorium.Quill.Test
 open Sectio
+open Sectio.Reference
 open Sectio.Tests.Lambda
 open Sectio.Tests.Laws
 

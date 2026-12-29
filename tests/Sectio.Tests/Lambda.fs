@@ -5,6 +5,7 @@ open System
 open Scriptorium.Nib.Assertion
 open type Scriptorium.Quill.Test
 open Sectio
+open Sectio.Reference
 
 // ---- Grammars: a parser paired with its specification ----
 

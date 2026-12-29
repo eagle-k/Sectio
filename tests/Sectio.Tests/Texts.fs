@@ -168,6 +168,11 @@ let tests =
                 Text.number
                 "1e999"
                 (failsAt 5 [ "digit"; "number in the range of float" ])
+            returns
+                "number reads the largest float"
+                Text.number
+                "1.7976931348623157e308"
+                (Ok(System.Double.MaxValue, 22))
             returns "signed negates" (Text.signed Text.space Text.decimal) "- 5" (Ok(bigint -5, 3))
             returns "signed accepts plus" (Text.signed (Parser.succeed ()) Text.float) "+0.5" (Ok(0.5, 4))
             returns "signed accepts no sign" (Text.signed Text.space Text.decimal) "5" (Ok(bigint 5, 1))

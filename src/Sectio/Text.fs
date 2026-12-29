@@ -10,11 +10,16 @@ module Text =
     /// None if the number is too large. Without this check, the result would be infinity,
     /// and on BEAM, where floats have no infinity, an exception.
     let private tryToFloat (s: string) : float option =
+#if FABLE_COMPILER_BEAM
+        // Not IsInfinity: there, Fable 5.28.0 uses the largest float in place of infinity.
         try
-            let x = float s
-            if System.Double.IsInfinity x then None else Some x
+            Some(float s)
         with _ ->
             None
+#else
+        let x = float s
+        if System.Double.IsInfinity x then None else Some x
+#endif
 
     let private scalarsOf (s: string) : Scalar list =
         match Scalar.tryOfString s with

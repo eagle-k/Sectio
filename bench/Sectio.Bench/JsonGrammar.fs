@@ -51,22 +51,26 @@ module WithSectio =
 
     let private number = keepLeft (map toNumber (some (satisfy "digit" isDigit))) space
 
-    let rec private value () : Parser<Scalar, Json> =
-        delay (fun () ->
-            let field = map2 (fun name x -> name, x) (keepLeft text (symbol ':')) (value ())
+    /// Builds the grammar once. The function it returns only parses.
+    let createParser () : Scalar[] -> Result<Json, ParseError> =
+        // The grammar contains itself, so it refers to a cell that is filled in afterwards.
+        let cell = ref empty<Scalar, Json>
+        let value = delay (fun () -> cell.Value)
+        let field = map2 (fun name x -> name, x) (keepLeft text (symbol ':')) value
 
+        cell.Value <-
             choice [
                 word "null" Null
                 word "true" (Bool true)
                 word "false" (Bool false)
                 map Number number
                 map String text
-                map Array (between (symbol '[') (symbol ']') (sepBy (value ()) (symbol ',')))
+                map Array (between (symbol '[') (symbol ']') (sepBy value (symbol ',')))
                 map Object (between (symbol '{') (symbol '}') (sepBy field (symbol ',')))
-            ])
+            ]
 
-    let private json = keepRight space (value ())
-    let parse (input: Scalar[]) : Result<Json, ParseError> = runAll json input
+        let json = keepRight space value
+        fun input -> runAll json input
 
 module WithReference =
     open Sectio.Reference
@@ -87,22 +91,26 @@ module WithReference =
 
     let private number = keepLeft (map toNumber (some (satisfy "digit" isDigit))) space
 
-    let rec private value () : P<Scalar, Json> =
-        delay (fun () ->
-            let field = map2 (fun name x -> name, x) (keepLeft text (symbol ':')) (value ())
+    /// Builds the grammar once. The function it returns only parses.
+    let createParser () : Scalar[] -> Result<Json, ParseError> =
+        // The grammar contains itself, so it refers to a cell that is filled in afterwards.
+        let cell = ref empty<Scalar, Json>
+        let value = delay (fun () -> cell.Value)
+        let field = map2 (fun name x -> name, x) (keepLeft text (symbol ':')) value
 
+        cell.Value <-
             choice [
                 word "null" Null
                 word "true" (Bool true)
                 word "false" (Bool false)
                 map Number number
                 map String text
-                map Array (between (symbol '[') (symbol ']') (sepBy (value ()) (symbol ',')))
+                map Array (between (symbol '[') (symbol ']') (sepBy value (symbol ',')))
                 map Object (between (symbol '{') (symbol '}') (sepBy field (symbol ',')))
-            ])
+            ]
 
-    let private json = keepRight space (value ())
-    let parse (input: Scalar[]) : Result<Json, ParseError> = runAll json input
+        let json = keepRight space value
+        fun input -> runAll json input
 
 /// An array of 50 records, about 7,400 characters.
 let input: Scalar[] =

@@ -17,14 +17,17 @@ let private checkSame name (expected: Result<'a, ParseError>) (actual: Result<'a
 [<EntryPoint>]
 let main _ =
     let input = JsonGrammar.input
-    checkSame "JSON" (JsonGrammar.WithReference.parse input) (JsonGrammar.WithSectio.parse input)
+    // Built once, outside the measured functions: building a grammar takes long enough to hide how fast it parses.
+    let reference = JsonGrammar.WithReference.createParser ()
+    let sectio = JsonGrammar.WithSectio.createParser ()
+    checkSame "JSON" (reference input) (sectio input)
 
     runBenches [
         benchList (
             "JSON",
             [
-                baseline ("Reference", fun () -> JsonGrammar.WithReference.parse input)
-                bench ("Sectio", fun () -> JsonGrammar.WithSectio.parse input)
+                baseline ("Reference", fun () -> reference input)
+                bench ("Sectio", fun () -> sectio input)
             ]
         )
     ]

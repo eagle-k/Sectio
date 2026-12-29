@@ -83,9 +83,7 @@ let rec private json () : Parser<Scalar, Json> = parser {
             symbol "null" |>> fun _ -> Null
             symbol "true" |>> fun _ -> Bool true
             symbol "false" |>> fun _ -> Bool false
-            Parser.orElse Text.float (Text.decimal |>> float)
-            |> Text.signed (Parser.succeed ())
-            |> Text.lexeme Text.space
+            Text.number |> Text.signed (Parser.succeed ()) |> Text.lexeme Text.space
             |>> Number
             jsonString |>> String
             Parser.between (symbol "[") (symbol "]") (Parser.sepBy (json ()) comma)
@@ -150,6 +148,26 @@ let tests =
                 (failsAt 5 [ "digit"; "number in the range of float" ])
             returns "float rounds a tiny number to zero" Text.float "1e-999" (Ok(0.0, 6))
             returns "float reports a number" Text.float "x" (failsAt 0 [ "number" ])
+            returns
+                "float does not fall back to an integer when it is too large"
+                (Parser.orElse Text.float (Text.decimal |>> fun _ -> 0.0))
+                "1e999"
+                (failsAt 5 [ "digit"; "number in the range of float" ])
+            returns "number reads an integer" Text.number "12" (Ok(12.0, 2))
+            returns "number reads a fraction and an exponent" Text.number "1.5e3" (Ok(1500.0, 5))
+            returns "number leaves an incomplete fraction" Text.number "1." (Ok(1.0, 1))
+            returns "number leaves an incomplete exponent" Text.number "1e" (Ok(1.0, 1))
+            returns "number reports a number" Text.number "x" (failsAt 0 [ "number" ])
+            returns
+                "number rejects an integer that is too large"
+                Text.number
+                ("1" + String.replicate 400 "0")
+                (failsAt 401 [ "digit"; "'.'"; "'e'"; "'E'"; "number in the range of float" ])
+            returns
+                "number rejects an exponent that is too large"
+                Text.number
+                "1e999"
+                (failsAt 5 [ "digit"; "number in the range of float" ])
             returns "signed negates" (Text.signed Text.space Text.decimal) "- 5" (Ok(bigint -5, 3))
             returns "signed accepts plus" (Text.signed (Parser.succeed ()) Text.float) "+0.5" (Ok(0.5, 4))
             returns "signed accepts no sign" (Text.signed Text.space Text.decimal) "5" (Ok(bigint 5, 1))

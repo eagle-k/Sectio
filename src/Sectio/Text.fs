@@ -117,34 +117,50 @@ module Text =
             (digits
              |>> List.fold (fun n digit -> n * bigint 10 + bigint (Scalar.value digit - 0x30)) (bigint 0))
 
+    let private fraction: Parser<Scalar, Scalar list option> =
+        Parser.optional (char '.' >>. digits)
+
+    let private exponent: Parser<Scalar, string> = parser {
+        let! _ = oneOf "eE"
+        let! sign = Parser.option [] (oneOf "+-" |>> List.singleton)
+        let! ds = digits
+        return "e" + Scalar.toString (sign @ ds)
+    }
+
+    /// Fails with a committed failure if the number is too large. After a recoverable one, orElse could go on
+    /// to read only the first digits of 1e999 as an integer.
+    let private toFloat (whole: Scalar list) (fraction: Scalar list option) (exponent: string) : Parser<Scalar, float> =
+        // On BEAM, a number with an exponent must also have a fraction.
+        let fraction = fraction |> Option.map Scalar.toString |> Option.defaultValue "0"
+
+        match tryToFloat (Scalar.toString whole + "." + fraction + exponent) with
+        | Some x -> Parser.succeed x
+        | None -> Parser.must (Parser.expected "number in the range of float")
+
     /// A non-negative number with a fraction, an exponent or both: 1.5, 1e3, 1.5e-3.
-    /// An integer such as 1 is not accepted, so that it can be told apart. To accept both, use
-    /// Parser.orElse Text.float (Parser.map float Text.decimal).
-    /// Fails if the number is too large for a float.
-    let float: Parser<Scalar, float> =
-        let exponent = parser {
-            let! _ = oneOf "eE"
-            let! sign = Parser.option [] (oneOf "+-" |>> List.singleton)
-            let! ds = digits
-            return "e" + Scalar.toString (sign @ ds)
-        }
+    /// An integer such as 1 is not accepted, so that it can be told apart. To accept both, use number.
+    /// Fails with a committed failure if the number is too large for a float.
+    let float: Parser<Scalar, float> = parser {
+        let! whole = Parser.label "number" digits
+        let! fraction = fraction
 
-        parser {
-            let! whole = Parser.label "number" digits
-            let! fraction = Parser.optional (char '.' >>. digits)
+        let! exponent =
+            if fraction.IsSome then
+                Parser.option "" exponent
+            else
+                exponent
 
-            let! exponent =
-                if fraction.IsSome then
-                    Parser.option "" exponent
-                else
-                    exponent
-            // On BEAM, a number with an exponent must also have a fraction.
-            let fraction = fraction |> Option.map Scalar.toString |> Option.defaultValue "0"
+        return! toFloat whole fraction exponent
+    }
 
-            match tryToFloat (Scalar.toString whole + "." + fraction + exponent) with
-            | Some x -> return x
-            | None -> return! Parser.expected "number in the range of float"
-        }
+    /// A non-negative number, with or without a fraction and an exponent: 1, 1.5, 1e3.
+    /// Fails with a committed failure if the number is too large for a float.
+    let number: Parser<Scalar, float> = parser {
+        let! whole = Parser.label "number" digits
+        let! fraction = fraction
+        let! exponent = Parser.option "" exponent
+        return! toFloat whole fraction exponent
+    }
 
     /// Reads an optional + or -, skips what follows the sign with skip, and applies the sign to the result of p.
     /// To allow nothing between the sign and the number, let skip be Parser.succeed ().

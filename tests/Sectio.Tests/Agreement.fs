@@ -38,6 +38,17 @@ type Grammar =
     | Opaque of string * Grammar
     | Repeat of Grammar
     | RepeatSome of Grammar
+    | SkipMany of Grammar
+    | Option of Grammar
+    | Map2 of Grammar * Grammar
+    | KeepLeft of Grammar * Grammar
+    | KeepRight of Grammar * Grammar
+    | Between of Grammar * Grammar * Grammar
+    | Choice of Grammar list
+    | SepBy of Grammar * Grammar
+    | SepBy1 of Grammar * Grammar
+    | Chainl1 of Grammar * Grammar
+    | Chainr1 of Grammar * Grammar
 
 /// Decides how Bind continues, so that the continuation depends on the value.
 let rec private chooses value =
@@ -49,6 +60,9 @@ let rec private chooses value =
     | Maybe(Some v)
     | Many(v :: _)
     | Pair(v, _) -> chooses v
+
+/// What an operator does with its operands. Keeps everything, so that the result shows the associativity.
+let private operator op a b = Pair(op, Pair(a, b))
 
 let private toReference (whole: Grammar) : Reference.P<char, Value> =
     let rec build grammar : Reference.P<char, Value> =
@@ -75,6 +89,17 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | Opaque(l, p) -> Reference.opaque l (build p)
         | Repeat p -> Reference.map Many (Reference.many (build p))
         | RepeatSome p -> Reference.map Many (Reference.some (build p))
+        | SkipMany p -> Reference.map (fun () -> Unit) (Reference.skipMany (build p))
+        | Option p -> Reference.option Unit (build p)
+        | Map2(p, q) -> Reference.map2 (fun a b -> Pair(a, b)) (build p) (build q)
+        | KeepLeft(p, q) -> Reference.keepLeft (build p) (build q)
+        | KeepRight(p, q) -> Reference.keepRight (build p) (build q)
+        | Between(p, q, r) -> Reference.between (build p) (build q) (build r)
+        | Choice ps -> Reference.choice (List.map build ps)
+        | SepBy(p, q) -> Reference.map Many (Reference.sepBy (build p) (build q))
+        | SepBy1(p, q) -> Reference.map Many (Reference.sepBy1 (build p) (build q))
+        | Chainl1(p, q) -> Reference.chainl1 (build p) (Reference.map operator (build q))
+        | Chainr1(p, q) -> Reference.chainr1 (build p) (Reference.map operator (build q))
 
     build whole
 
@@ -103,6 +128,17 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | Opaque(l, p) -> Parser.opaque l (build p)
         | Repeat p -> Parser.map Many (Parser.many (build p))
         | RepeatSome p -> Parser.map Many (Parser.some (build p))
+        | SkipMany p -> Parser.map (fun () -> Unit) (Parser.skipMany (build p))
+        | Option p -> Parser.option Unit (build p)
+        | Map2(p, q) -> Parser.map2 (fun a b -> Pair(a, b)) (build p) (build q)
+        | KeepLeft(p, q) -> Parser.keepLeft (build p) (build q)
+        | KeepRight(p, q) -> Parser.keepRight (build p) (build q)
+        | Between(p, q, r) -> Parser.between (build p) (build q) (build r)
+        | Choice ps -> Parser.choice (List.map build ps)
+        | SepBy(p, q) -> Parser.map Many (Parser.sepBy (build p) (build q))
+        | SepBy1(p, q) -> Parser.map Many (Parser.sepBy1 (build p) (build q))
+        | Chainl1(p, q) -> Parser.chainl1 (build p) (Parser.map operator (build q))
+        | Chainr1(p, q) -> Parser.chainr1 (build p) (Parser.map operator (build q))
 
     build whole
 
@@ -142,18 +178,30 @@ let private wrap p = [
     Opaque("O", p)
     Repeat p
     RepeatSome p
+    SkipMany p
+    Option p
 ]
 
 /// Every way to combine a few leaves. Unlike the properties, these also run on BEAM.
 let private smallGrammars = [
     yield! leaves
     yield! List.collect wrap leaves
+    yield Choice []
 
     for p in leaves do
         for q in leaves do
             yield OrElse(p, q)
             yield! wrap (OrElse(p, q))
             yield! wrap (Bind(p, q, Succeed))
+            yield Map2(p, q)
+            yield KeepLeft(p, q)
+            yield KeepRight(p, q)
+            yield Between(p, q, Item)
+            yield Choice [ p; q; Satisfy 'b' ]
+            yield SepBy(p, q)
+            yield SepBy1(p, q)
+            yield Chainl1(p, q)
+            yield Chainr1(p, q)
 
             // What q logs is combined with what was logged before it, at the same or an earlier position.
             for q in wrap q do

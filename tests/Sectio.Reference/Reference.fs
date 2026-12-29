@@ -80,6 +80,14 @@ let delay (f: unit -> P<'t, 'a>) : P<'t, 'a> = fun w i -> f () w i
 
 let map f p = bind p (fun a -> succeed (f a))
 
+let map2 f p q =
+    bind p (fun a -> bind q (fun b -> succeed (f a b)))
+
+let keepLeft p q = map2 (fun a _ -> a) p q
+let keepRight p q = map2 (fun _ b -> b) p q
+let between opening closing p = keepLeft (keepRight opening p) closing
+let choice ps = List.foldBack orElse ps empty
+
 /// Turns a recoverable failure of p into a committed one. Only p itself is affected.
 let must p = orElse p abort
 
@@ -87,6 +95,8 @@ let satisfy label f =
     orElse (bind item (fun t -> if f t then succeed t else empty)) (expected label)
 
 let optional p = orElse (map Some p) (succeed None)
+
+let option a p = orElse p (succeed a)
 
 /// Succeeds without consuming input if p fails recoverably, and fails recoverably if p succeeds.
 /// If p fails with Committed, so does this parser. The log is always empty.
@@ -122,6 +132,32 @@ let many (p: P<'t, 'a>) : P<'t, 'a list> =
 
 let some p =
     bind p (fun x -> map (fun xs -> x :: xs) (many p))
+
+let skipMany p = map ignore (many p)
+
+let sepBy1 p sep =
+    map2 (fun x xs -> x :: xs) p (many (keepRight sep p))
+
+let sepBy p sep = orElse (sepBy1 p sep) (succeed [])
+
+/// Equivalent to the recursive definition, which Laws.fs spells out:
+///   chainl1 p op = bind p rest
+///   rest x = orElse (bind op (fun f -> bind p (fun y -> rest (f x y)))) (succeed x)
+/// It uses many, so it raises EmptyRepetition where the semantics is divergence.
+let chainl1 p op =
+    map2 (List.fold (fun x (f, y) -> f x y)) p (many (map2 (fun f y -> f, y) op p))
+
+/// Equivalent to the recursive definition, which Laws.fs spells out:
+///   chainr1 p op = bind p (fun x ->
+///       orElse (bind op (fun f -> map (fun y -> f x y) (chainr1 p op))) (succeed x))
+/// It uses many, so it raises EmptyRepetition where the semantics is divergence.
+let chainr1 p op =
+    let rec combine x rest =
+        match rest with
+        | [] -> x
+        | (f, y) :: rest -> f x (combine y rest)
+
+    map2 combine p (many (map2 (fun f y -> f, y) op p))
 
 // ---- Running parsers ----
 

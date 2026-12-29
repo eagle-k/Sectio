@@ -46,6 +46,17 @@ let rec private genGrammar depth : Gen<Grammar> =
             1, Gen.map Opaque (Gen.zip genLabel sub)
             1, Gen.map Repeat sub
             1, Gen.map RepeatSome sub
+            1, Gen.map SkipMany sub
+            1, Gen.map Option sub
+            1, Gen.map Map2 (Gen.zip sub sub)
+            1, Gen.map KeepLeft (Gen.zip sub sub)
+            1, Gen.map KeepRight (Gen.zip sub sub)
+            1, Gen.map Between (Gen.zip3 sub sub sub)
+            1, Gen.map Choice (Gen.list (Range.constant 0 3) sub)
+            1, Gen.map SepBy (Gen.zip sub sub)
+            1, Gen.map SepBy1 (Gen.zip sub sub)
+            1, Gen.map Chainl1 (Gen.zip sub sub)
+            1, Gen.map Chainr1 (Gen.zip sub sub)
         ]
 
 let private genInput = Gen.string (Range.constant 0 5) (Gen.item [ 'a'; 'b' ])

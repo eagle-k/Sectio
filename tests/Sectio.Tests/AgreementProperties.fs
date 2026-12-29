@@ -57,6 +57,16 @@ let rec private genGrammar depth : Gen<Grammar> =
             1, Gen.map SepBy1 (Gen.zip sub sub)
             1, Gen.map Chainl1 (Gen.zip sub sub)
             1, Gen.map Chainr1 (Gen.zip sub sub)
+            2,
+            gen {
+                let fixity = Gen.item [ InfixN; InfixL; InfixR; Prefix; Postfix ]
+                let! term = sub
+
+                let! table =
+                    Gen.list (Range.constant 0 2) (Gen.list (Range.constant 0 3) (Gen.zip fixity sub))
+
+                return MakeExprParser(term, table)
+            }
         ]
 
 let private genInput = Gen.string (Range.constant 0 5) (Gen.item [ 'a'; 'b' ])

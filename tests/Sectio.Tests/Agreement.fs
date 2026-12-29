@@ -17,6 +17,13 @@ type Value =
     | Many of Value list
     | Pair of Value * Value
 
+type Fixity =
+    | InfixN
+    | InfixL
+    | InfixR
+    | Prefix
+    | Postfix
+
 type Grammar =
     | Succeed
     | Empty
@@ -49,6 +56,7 @@ type Grammar =
     | SepBy1 of Grammar * Grammar
     | Chainl1 of Grammar * Grammar
     | Chainr1 of Grammar * Grammar
+    | MakeExprParser of Grammar * (Fixity * Grammar) list list
 
 /// Decides how Bind continues, so that the continuation depends on the value.
 let rec private chooses value =
@@ -100,6 +108,18 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | SepBy1(p, q) -> Reference.map Many (Reference.sepBy1 (build p) (build q))
         | Chainl1(p, q) -> Reference.chainl1 (build p) (Reference.map operator (build q))
         | Chainr1(p, q) -> Reference.chainr1 (build p) (Reference.map operator (build q))
+        | MakeExprParser(term, table) ->
+            let toOperator (fixity, op) =
+                let op = build op
+
+                match fixity with
+                | InfixN -> Reference.InfixN(Reference.map operator op)
+                | InfixL -> Reference.InfixL(Reference.map operator op)
+                | InfixR -> Reference.InfixR(Reference.map operator op)
+                | Prefix -> Reference.Prefix(Reference.map (fun f x -> Pair(f, x)) op)
+                | Postfix -> Reference.Postfix(Reference.map (fun f x -> Pair(x, f)) op)
+
+            Reference.makeExprParser (build term) (List.map (List.map toOperator) table)
 
     build whole
 
@@ -139,6 +159,18 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | SepBy1(p, q) -> Parser.map Many (Parser.sepBy1 (build p) (build q))
         | Chainl1(p, q) -> Parser.chainl1 (build p) (Parser.map operator (build q))
         | Chainr1(p, q) -> Parser.chainr1 (build p) (Parser.map operator (build q))
+        | MakeExprParser(term, table) ->
+            let toOperator (fixity, op) =
+                let op = build op
+
+                match fixity with
+                | InfixN -> Operator.InfixN(Parser.map operator op)
+                | InfixL -> Operator.InfixL(Parser.map operator op)
+                | InfixR -> Operator.InfixR(Parser.map operator op)
+                | Prefix -> Operator.Prefix(Parser.map (fun f x -> Pair(f, x)) op)
+                | Postfix -> Operator.Postfix(Parser.map (fun f x -> Pair(x, f)) op)
+
+            Parser.makeExprParser (build term) (List.map (List.map toOperator) table)
 
     build whole
 
@@ -202,6 +234,9 @@ let private smallGrammars = [
             yield SepBy1(p, q)
             yield Chainl1(p, q)
             yield Chainr1(p, q)
+
+            for fixity in [ InfixN; InfixL; InfixR; Prefix; Postfix ] do
+                yield MakeExprParser(p, [ [ fixity, q ] ])
 
             // What q logs is combined with what was logged before it, at the same or an earlier position.
             for q in wrap q do

@@ -1,0 +1,204 @@
+/// Example-based tests of Sectio.Text and Parser.makeExprParser. They run on every target.
+module Sectio.Tests.Texts
+
+open Scriptorium.Nib.Assertion
+open type Scriptorium.Quill.Test
+open Sectio
+open Sectio.Operators
+
+let private scalarsOf (s: string) =
+    match Scalar.tryOfString s with
+    | Some scalars -> scalars
+    | None -> failwith "the input is well-formed"
+
+let private returns name (p: Parser<Scalar, 'a>) input (expected: Result<'a * int, ParseError>) =
+    test (name, fun _ -> assertThat (Parser.runPrefix p (scalarsOf input)) (isEqualTo expected))
+
+let private failsAt position labels = Error(Expected(position, set labels))
+
+let private codePoint p = p |>> Scalar.value
+let private symbol = Text.symbol Text.space
+
+// ---- A calculator ----
+
+let rec private calculator () : Parser<Scalar, int> = parser {
+    let number = Text.lexeme Text.space Text.decimal |>> int
+    let infix s f = symbol s |>> fun _ -> f
+
+    return!
+        Parser.makeExprParser (Parser.orElse number (Parser.between (symbol "(") (symbol ")") (calculator ()))) [
+            [ Operator.Postfix(infix "!" (fun n -> List.fold (*) 1 [ 1..n ])) ]
+            [ Operator.InfixR(infix "^" (fun a b -> List.fold (*) 1 (List.replicate b a))) ]
+            [ Operator.Prefix(infix "-" (fun n -> -n)) ]
+            [ Operator.InfixL(infix "*" (fun a b -> a * b)) ]
+            [
+                Operator.InfixL(infix "+" (fun a b -> a + b))
+                Operator.InfixL(infix "-" (fun a b -> a - b))
+            ]
+            [ Operator.InfixN(infix "=" (fun a b -> if a = b then 1 else 0)) ]
+        ]
+}
+
+let private calculates input expected =
+    test (
+        $"calculator: {input}",
+        fun _ -> assertThat (Parser.runAll (Text.space >>. calculator ()) (scalarsOf input)) (isEqualTo expected)
+    )
+
+// ---- JSON ----
+
+type private Json =
+    | Null
+    | Bool of bool
+    | Number of float
+    | String of string
+    | Array of Json list
+    | Object of (string * Json) list
+
+let private jsonString =
+    let escaped =
+        Text.char '\\'
+        >>. Parser.choice [ Text.oneOf "\"\\/"; Text.char 'n' |>> fun _ -> (scalarsOf "\n")[0] ]
+
+    Text.lexeme
+        Text.space
+        (Parser.between
+            (Text.char '"')
+            (Text.char '"')
+            (Parser.many (Parser.orElse (Text.noneOf "character" "\"\\\n") escaped)))
+    |>> Scalar.toString
+
+let rec private json () : Parser<Scalar, Json> = parser {
+    let comma = symbol ","
+
+    let field = parser {
+        let! name = jsonString
+        let! _ = symbol ":"
+        let! value = json ()
+        return name, value
+    }
+
+    return!
+        Parser.choice [
+            symbol "null" |>> fun _ -> Null
+            symbol "true" |>> fun _ -> Bool true
+            symbol "false" |>> fun _ -> Bool false
+            Text.number |> Text.signed (Parser.succeed ()) |> Text.lexeme Text.space
+            |>> Number
+            jsonString |>> String
+            Parser.between (symbol "[") (symbol "]") (Parser.sepBy (json ()) comma)
+            |>> Array
+            Parser.between (symbol "{") (symbol "}") (Parser.sepBy field comma) |>> Object
+        ]
+}
+
+let private readsJson name input expected =
+    test (
+        $"JSON: {name}",
+        fun _ -> assertThat (Parser.runAll (Text.space >>. json ()) (scalarsOf input)) (isEqualTo expected)
+    )
+
+// ---- Tests ----
+
+let tests =
+    testList (
+        "Text and expressions",
+        [
+            test (
+                "Scalar.toString is the inverse of tryOfString",
+                fun _ ->
+                    for s in [ ""; "abc"; "a\U0001F600\U00010000\U0010FFFF\uFF5E" ] do
+                        assertThat (Scalar.toString (scalarsOf s)) (isEqualTo s)
+            )
+            returns "char reads one character" (codePoint (Text.char 'a')) "ab" (Ok(0x61, 1))
+            returns "char quotes its label" (codePoint (Text.char 'a')) "b" (failsAt 0 [ "'a'" ])
+            returns "labels escape invisible characters" (codePoint (Text.char '\n')) "" (failsAt 0 [ "'\\n'" ])
+            returns "labels escape the quotation mark" (Text.string "\"") "" (failsAt 0 [ "\"\\\"\"" ])
+            returns "string reads all of it" (Text.string "let") "let x" (Ok("let", 3))
+            returns "string reports its start" (Text.string "let") "les" (failsAt 0 [ "\"let\"" ])
+            returns "string counts scalars" (Text.string "\U0001F600!") "\U0001F600!" (Ok("\U0001F600!", 2))
+            returns "an empty string consumes nothing" (Text.string "") "a" (Ok("", 0))
+            returns "oneOf reports every character" (codePoint (Text.oneOf "+-")) "a" (failsAt 0 [ "'+'"; "'-'" ])
+            returns "noneOf reads other characters" (codePoint (Text.noneOf "other" "ab")) "c" (Ok(0x63, 1))
+            returns "noneOf rejects its characters" (codePoint (Text.noneOf "other" "ab")) "b" (failsAt 0 [ "other" ])
+            returns "space skips every kind of white space" Text.space " \t\r\n\u00A0\u3000a" (Ok((), 6))
+            returns "space is not reported" (Text.space >>. Text.string "a") "" (failsAt 0 [ "\"a\"" ])
+            returns "space1 needs some" Text.space1 "a" (failsAt 0 [ "white space" ])
+            returns "decimal reads digits" Text.decimal "0420x" (Ok(bigint 420, 4))
+            returns "decimal reports an integer" Text.decimal "x" (failsAt 0 [ "integer" ])
+            test (
+                "decimal has no upper limit",
+                fun _ ->
+                    let result =
+                        Parser.runAll Text.decimal (scalarsOf "123456789012345678901234567890")
+                        |> Result.map string
+
+                    assertThat result (isEqualTo (Ok "123456789012345678901234567890"))
+            )
+            returns "float reads a fraction" Text.float "1.25" (Ok(1.25, 4))
+            returns "float reads an exponent" Text.float "25e-2" (Ok(0.25, 5))
+            returns "float reads both" Text.float "1.5E+3" (Ok(1500.0, 6))
+            returns "float leaves an incomplete exponent" Text.float "1.5e" (Ok(1.5, 3))
+            returns "float rejects an integer" Text.float "12" (failsAt 2 [ "digit"; "'.'"; "'e'"; "'E'" ])
+            returns "float needs digits after the point" Text.float "1." (failsAt 2 [ "digit" ])
+            returns
+                "float rejects a number that is too large"
+                Text.float
+                "1e999"
+                (failsAt 5 [ "digit"; "number in the range of float" ])
+            returns "float rounds a tiny number to zero" Text.float "1e-999" (Ok(0.0, 6))
+            returns "float reports a number" Text.float "x" (failsAt 0 [ "number" ])
+            returns
+                "float does not fall back to an integer when it is too large"
+                (Parser.orElse Text.float (Text.decimal |>> fun _ -> 0.0))
+                "1e999"
+                (failsAt 5 [ "digit"; "number in the range of float" ])
+            returns "number reads an integer" Text.number "12" (Ok(12.0, 2))
+            returns "number reads a fraction and an exponent" Text.number "1.5e3" (Ok(1500.0, 5))
+            returns "number leaves an incomplete fraction" Text.number "1." (Ok(1.0, 1))
+            returns "number leaves an incomplete exponent" Text.number "1e" (Ok(1.0, 1))
+            returns "number reports a number" Text.number "x" (failsAt 0 [ "number" ])
+            returns
+                "number rejects an integer that is too large"
+                Text.number
+                ("1" + String.replicate 400 "0")
+                (failsAt 401 [ "digit"; "'.'"; "'e'"; "'E'"; "number in the range of float" ])
+            returns
+                "number rejects an exponent that is too large"
+                Text.number
+                "1e999"
+                (failsAt 5 [ "digit"; "number in the range of float" ])
+            returns
+                "number reads the largest float"
+                Text.number
+                "1.7976931348623157e308"
+                (Ok(System.Double.MaxValue, 22))
+            returns "signed negates" (Text.signed Text.space Text.decimal) "- 5" (Ok(bigint -5, 3))
+            returns "signed accepts plus" (Text.signed (Parser.succeed ()) Text.float) "+0.5" (Ok(0.5, 4))
+            returns "signed accepts no sign" (Text.signed Text.space Text.decimal) "5" (Ok(bigint 5, 1))
+            calculates " 1 + 2 * 3" (Ok 7)
+            calculates "(1 + 2) * 3" (Ok 9)
+            calculates "10 - 3 - 2" (Ok 5)
+            calculates "2 ^ 3 ^ 2" (Ok 512)
+            calculates "-2 ^ 2" (Ok -4)
+            calculates "3! * 2" (Ok 12)
+            calculates "1 + 1 = 2" (Ok 1)
+            calculates "1 = 1 = 1" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
+            calculates "1 2" (failsAt 2 [ "\"!\""; "operator"; "end of input" ])
+            calculates "1 + 2 3" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
+            calculates "2 ^ 3 4" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
+            calculates "2 * " (failsAt 4 [ "\"-\""; "integer"; "\"(\"" ])
+            readsJson
+                "nested values"
+                """ { "a" : [1, -2.5, 1e3], "b\n\"": {"c": null}, "d": [true, false], "e": [] } """
+                (Ok(
+                    Object [
+                        "a", Array [ Number 1.0; Number -2.5; Number 1000.0 ]
+                        "b\n\"", Object [ "c", Null ]
+                        "d", Array [ Bool true; Bool false ]
+                        "e", Array []
+                    ]
+                ))
+            readsJson "a missing colon" """{"a" 1}""" (failsAt 5 [ "\":\"" ])
+        ]
+    )

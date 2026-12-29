@@ -4,6 +4,7 @@ module Sectio.Tests.Scalars
 open Scriptorium.Nib.Assertion
 open type Scriptorium.Quill.Test
 open Sectio
+open Sectio.Reference
 
 let private scalar codePoint =
     match Scalar.tryCreate codePoint with

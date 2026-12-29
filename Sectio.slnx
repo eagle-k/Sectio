@@ -3,6 +3,7 @@
     <Project Path="src/Sectio/Sectio.fsproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Sectio.Reference/Sectio.Reference.fsproj" />
     <Project Path="tests/Sectio.Tests/Sectio.Tests.fsproj" />
   </Folder>
 </Solution>

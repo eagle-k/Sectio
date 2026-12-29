@@ -4,6 +4,7 @@ module Sectio.Tests.Combinators
 open Scriptorium.Nib.Assertion
 open type Scriptorium.Quill.Test
 open Sectio
+open Sectio.Reference
 
 // ---- Helpers ----
 

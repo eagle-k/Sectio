@@ -245,5 +245,16 @@ let tests =
                         same (chainl1 p op) (chainl1Spec p op) && same (chainr1 p op) (chainr1Spec p op))
                 ]
             )
+            testList (
+                "makeExprParser without its labels",
+                [
+                    law2 "is chainl1 for InfixL and chainr1 for InfixR" (fun p op ->
+                        let op = toOperator (consuming op)
+                        let expression operator = makeExprParser p [ [ operator op ] ]
+
+                        same (quiet (expression InfixL)) (quiet (chainl1 p op))
+                        && same (quiet (expression InfixR)) (quiet (chainr1 p op)))
+                ]
+            )
         ]
     )

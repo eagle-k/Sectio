@@ -49,6 +49,16 @@ module internal Run =
 /// Functions passed to parsers must therefore be pure.
 type Parser<'t, 'a> = private Parser of (Run<'t> -> int -> Outcome<'a>)
 
+/// An operator for Parser.makeExprParser. The parser reads the operator and returns what it does with its operands.
+[<RequireQualifiedAccess>]
+type Operator<'t, 'a> =
+    /// Non-associative: a == b == c is not an expression.
+    | InfixN of Parser<'t, 'a -> 'a -> 'a>
+    | InfixL of Parser<'t, 'a -> 'a -> 'a>
+    | InfixR of Parser<'t, 'a -> 'a -> 'a>
+    | Prefix of Parser<'t, 'a -> 'a>
+    | Postfix of Parser<'t, 'a -> 'a>
+
 module Parser =
 
     // ---- Primitives ----
@@ -204,26 +214,91 @@ module Parser =
     /// Zero or more p, separated by sep. Treats separators in the same way as sepBy1.
     let sepBy (p: Parser<'t, 'a>) (sep: Parser<'t, 's>) : Parser<'t, 'a list> = option [] (sepBy1 p sep)
 
-    let private operations (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) = many (map2 (fun f y -> f, y) op p)
+    /// An operator and the operand after it.
+    let private operation (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) = map2 (fun f y -> f, y) op p
+
+    let private combineLeft (first: 'a) (rest: (('a -> 'a -> 'a) * 'a) list) : 'a =
+        List.fold (fun x (f, y) -> f x y) first rest
+
+    let private combineRight (first: 'a) (rest: (('a -> 'a -> 'a) * 'a) list) : 'a =
+        // Pair each operator with its left operand, last operator first. This avoids deep recursion.
+        let last, pending =
+            List.fold (fun (x, pending) (f, y) -> y, (x, f) :: pending) (first, []) rest
+
+        List.fold (fun y (x, f) -> f x y) last pending
 
     /// One or more p, separated by op. Combines the results from the left with the functions that op returns.
     /// If p fails recoverably after an operator, that operator is not consumed.
     /// A committed failure of op or p makes the whole parser fail.
     /// Raises EmptyRepetition if op and the p after it succeed without consuming input.
     let chainl1 (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) : Parser<'t, 'a> =
-        map2 (List.fold (fun x (f, y) -> f x y)) p (operations p op)
+        map2 combineLeft p (many (operation p op))
 
     /// Like chainl1, but combines the results from the right.
     let chainr1 (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) : Parser<'t, 'a> =
-        map2
-            (fun first rest ->
-                // Pair each operator with its left operand, last operator first. This avoids deep recursion.
-                let last, pending =
-                    List.fold (fun (x, pending) (f, y) -> y, (x, f) :: pending) (first, []) rest
+        map2 combineRight p (many (operation p op))
 
-                List.fold (fun y (x, f) -> f x y) last pending)
-            p
-            (operations p op)
+    /// Adds one level of operators, all with the same precedence, to the operands that term reads.
+    let private addPrecedenceLevel (term: Parser<'t, 'a>) (operators: Operator<'t, 'a> list) : Parser<'t, 'a> =
+        let select chooser = choice (List.choose chooser operators)
+
+        let nons =
+            select (function
+                | Operator.InfixN op -> Some op
+                | _ -> None)
+
+        let lefts =
+            select (function
+                | Operator.InfixL op -> Some op
+                | _ -> None)
+
+        let rights =
+            select (function
+                | Operator.InfixR op -> Some op
+                | _ -> None)
+
+        let prefixes =
+            select (function
+                | Operator.Prefix op -> Some op
+                | _ -> None)
+
+        let postfixes =
+            select (function
+                | Operator.Postfix op -> Some op
+                | _ -> None)
+
+        let operand =
+            bind (optional prefixes) (fun before ->
+                bind term (fun x ->
+                    map
+                        (fun after ->
+                            let x =
+                                match before with
+                                | Some f -> f x
+                                | None -> x
+
+                            match after with
+                            | Some f -> f x
+                            | None -> x)
+                        (optional postfixes)))
+
+        bind operand (fun x ->
+            label
+                "operator"
+                (choice [
+                    map (combineRight x) (some (operation operand rights))
+                    map (combineLeft x) (some (operation operand lefts))
+                    map (fun (f, y) -> f x y) (operation operand nons)
+                    succeed x
+                ]))
+
+    /// Expressions made of term and the operators in table. Each inner list holds operators of the same precedence,
+    /// and the lists are ordered from the tightest binding to the loosest.
+    /// An operand takes at most one prefix and one postfix operator of each level, so --x needs a parser that
+    /// reads several signs at once. Operators of one level are chained only with the same associativity.
+    /// Where an infix operator could follow, errors say "operator" instead of listing them all.
+    let makeExprParser (term: Parser<'t, 'a>) (table: Operator<'t, 'a> list list) : Parser<'t, 'a> =
+        List.fold addPrecedenceLevel term table
 
     // ---- Running parsers ----
 

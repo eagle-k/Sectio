@@ -15,6 +15,23 @@ module internal CodePoints =
 
         s.ToCharArray() |> Array.toList |> List.map int |> loop []
 
+    /// The chars that represent a code point: a surrogate pair where a char is a UTF-16 code unit.
+    let toChars (codePoint: int) : char list =
+#if FABLE_COMPILER_BEAM
+        // Not char, which keeps only 16 bits (Fable 5.28.0). At run time a char is an integer there.
+        [ unbox<char>(box codePoint) ]
+#else
+#if FABLE_COMPILER_PYTHON
+        [ char codePoint ]
+#else
+        if codePoint < 0x10000 then
+            [ char codePoint ]
+        else
+            let offset = codePoint - 0x10000
+            [ char (0xD800 + offset / 0x400); char (0xDC00 + offset % 0x400) ]
+#endif
+#endif
+
 /// A Unicode scalar value: any code point except the surrogates U+D800 to U+DFFF.
 /// This is the token type for text. Unlike char, it means the same on every target, so positions do too.
 /// System.Text.Rune is not used because Fable supports it only on some targets.
@@ -46,6 +63,10 @@ module Scalar =
                 | None -> None
 
         loop [] (CodePoints.ofString s)
+
+    /// The string made of these scalar values.
+    let toString (scalars: Scalar seq) : string =
+        System.String(scalars |> Seq.collect (value >> CodePoints.toChars) |> Seq.toArray)
 
 // ---- Errors ----
 

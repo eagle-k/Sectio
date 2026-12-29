@@ -8,6 +8,7 @@ let main _ =
         Combinators.tests
         Derived.tests
         Scalars.tests
+        Texts.tests
         Lambda.tests
         Agreement.tests
 

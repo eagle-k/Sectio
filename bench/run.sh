@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Runs the benchmarks on every target, one at a time so that they do not disturb each other.
+# TypeScript is left out: its output is the JavaScript one plus types, and tsx wraps every function to keep its
+# name, which made the reference implementation six times slower.
+# Usage: bench/run.sh [dotnet|js|py|beam]...
+set -euo pipefail
+
+cd "$(dirname "$0")/Sectio.Bench"
+
+targets=("$@")
+if [ ${#targets[@]} -eq 0 ]; then
+  targets=(dotnet js py beam)
+fi
+
+fable() { # <language> <output directory>
+  dotnet fable --noRestore --lang "$1" -o "$2"
+}
+
+build_target() {
+  case "$1" in
+    dotnet) dotnet build --no-restore -c Release ;;
+    js) fable javascript build/js ;;
+    py) fable python build/py && uv sync --frozen ;;
+    beam) fable beam build/beam && (cd build/beam && rebar3 compile) ;;
+    *) echo "Unknown target: $1" >&2; return 2 ;;
+  esac
+}
+
+run_target() {
+  case "$1" in
+    dotnet) dotnet run --no-build -c Release ;;
+    js) node --expose-gc build/js/Main.js ;;
+    py) uv run --frozen python build/py/main.py ;;
+    beam)
+      ERL_LIBS="$PWD/build/beam/_build/default/lib" erl -noshell -eval 'main:main([])' -s init stop
+      ;;
+  esac
+}
+
+dotnet tool restore >/dev/null
+dotnet restore >/dev/null
+mkdir -p build
+
+# Build everything first, in parallel, so that nothing else is running while measuring.
+declare -A builds=() # target -> pid
+for target in "${targets[@]}"; do
+  build_target "$target" >"build/$target.log" 2>&1 </dev/null &
+  builds[$target]=$!
+done
+
+echo "Building: ${targets[*]}" >&2
+failed=()
+for target in "${!builds[@]}"; do
+  if ! wait "${builds[$target]}"; then
+    cat "build/$target.log" >&2
+    failed+=("$target")
+  fi
+done
+if [ ${#failed[@]} -ne 0 ]; then
+  echo "Not built: ${failed[*]}" >&2
+  exit 1
+fi
+
+dotnet build-server shutdown >/dev/null 2>&1 || true
+
+for target in "${targets[@]}"; do
+  run_target "$target"
+done

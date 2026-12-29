@@ -41,6 +41,8 @@ jobs:
         env:
           # Nothing is cached between runs, so every build also compiles all packages.
           BUILD_TIMEOUT: 1200
+      # Only checks that the benchmarks still compile. Shared runners are too noisy to measure on.
+      - run: dotnet build -c Release bench/Sectio.Bench
 
   proofs:
     runs-on: ubuntu-24.04

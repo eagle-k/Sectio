@@ -48,12 +48,27 @@ fi
 
 # Build everything first, in parallel, so that nothing else is running while measuring.
 declare -A builds=() # target -> pid
+
+# Background jobs of a script ignore Ctrl-C, so stop them here. `set -m` gives each build a process group
+# of its own, which also contains the processes that it starts.
+stop_builds() {
+  trap - INT TERM
+  echo "Interrupted, stopping: ${!builds[*]}" >&2
+  for pid in "${builds[@]}"; do
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  done
+  exit 130
+}
+trap stop_builds INT TERM
+
+echo "Building: ${targets[*]}" >&2
+set -m
 for target in "${targets[@]}"; do
   build_target "$target" >"build/$target.log" 2>&1 </dev/null &
   builds[$target]=$!
 done
+set +m
 
-echo "Building: ${targets[*]}" >&2
 failed=()
 for target in "${!builds[@]}"; do
   if ! wait "${builds[$target]}"; then
@@ -65,6 +80,8 @@ if [ ${#failed[@]} -ne 0 ]; then
   echo "Not built: ${failed[*]}" >&2
   exit 1
 fi
+
+trap - INT TERM
 
 dotnet build-server shutdown >/dev/null 2>&1 || true
 

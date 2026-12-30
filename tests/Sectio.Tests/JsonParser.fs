@@ -43,25 +43,9 @@ let private number = parser {
 
 // ---- Strings (section 7) ----
 
-let private hexDigit =
-    Parser.satisfy "hexadecimal digit" (fun scalar ->
-        let n = Scalar.value scalar
-        (0x30 <= n && n <= 0x39) || (0x41 <= n && n <= 0x46) || (0x61 <= n && n <= 0x66))
-    |>> fun scalar ->
-        let n = Scalar.value scalar
-
-        if n <= 0x39 then n - 0x30
-        elif n <= 0x46 then n - 0x41 + 10
-        else n - 0x61 + 10
-
 /// The number after \u.
-let private codeUnit = parser {
-    let! a = hexDigit
-    let! b = hexDigit
-    let! c = hexDigit
-    let! d = hexDigit
-    return ((a * 16 + b) * 16 + c) * 16 + d
-}
+let private codeUnit =
+    Parser.count 4 Text.hexDigit |>> List.fold (fun n digit -> n * 16 + digit) 0
 
 let private scalarOr (label: string) (codePoint: int) : Parser<Scalar, Scalar> =
     match Scalar.tryCreate codePoint with
@@ -69,17 +53,9 @@ let private scalarOr (label: string) (codePoint: int) : Parser<Scalar, Scalar> =
     | None -> Parser.expected label
 
 let private lowSurrogate =
-    Parser.opaque
-        "escape of a low surrogate"
-        (parser {
-            let! low = Text.string "\\u" >>. codeUnit
-
-            return!
-                if 0xDC00 <= low && low <= 0xDFFF then
-                    Parser.succeed low
-                else
-                    Parser.empty
-        })
+    Text.string "\\u" >>. codeUnit
+    |> Parser.validate "escape of a low surrogate" (fun unit ->
+        if 0xDC00 <= unit && unit <= 0xDFFF then Some unit else None)
 
 /// Characters outside the Basic Multilingual Plane are written as two escapes, a surrogate pair.
 /// An unpaired surrogate is an error, because no Unicode string can contain it. The grammar of the RFC allows it,

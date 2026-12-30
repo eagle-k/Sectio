@@ -20,7 +20,7 @@ and that whatever a discarded result can lead to, a result of the chosen side ca
   (`Lossless.preserves`). The converse is false (`preserves_not_lossless`). In return, `Lossless`
   also gives the uniqueness of the needed result, and `Preserves` does not.
 - It is not necessary (`preserves_not_necessary`), because it does not allow `p ⊕ q` to recover from
-  a loss inside `p` by running `q`.
+  a loss inside `p` by running `q`. `ObservationExact.lean` shows that this is the only gap.
 -/
 
 namespace Sectio

@@ -48,6 +48,8 @@ type Grammar =
     | Optional of Grammar
     | NotFollowedBy of Grammar
     | Opaque of string * Grammar
+    /// Accepts what chooses accepts.
+    | Validate of string * Grammar
     | Repeat of Grammar
     | RepeatSome of Grammar
     | SkipMany of Grammar
@@ -81,6 +83,9 @@ let rec private chooses value =
 let private spanned (value, start, finish) =
     Pair(value, Pair(Number start, Number finish))
 
+let private validated value =
+    if chooses value then Some(Maybe(Some value)) else None
+
 /// What an operator does with its operands. Keeps everything, so that the result shows the associativity.
 let private operator op a b = Pair(op, Pair(a, b))
 
@@ -112,6 +117,7 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | Optional p -> Reference.map Maybe (Reference.optional (build p))
         | NotFollowedBy p -> Reference.map (fun () -> Unit) (Reference.notFollowedBy (build p))
         | Opaque(l, p) -> Reference.opaque l (build p)
+        | Validate(l, p) -> Reference.validate l validated (build p)
         | Repeat p -> Reference.map Many (Reference.many (build p))
         | RepeatSome p -> Reference.map Many (Reference.some (build p))
         | SkipMany p -> Reference.map (fun () -> Unit) (Reference.skipMany (build p))
@@ -171,6 +177,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | Optional p -> Parser.map Maybe (Parser.optional (build p))
         | NotFollowedBy p -> Parser.map (fun () -> Unit) (Parser.notFollowedBy (build p))
         | Opaque(l, p) -> Parser.opaque l (build p)
+        | Validate(l, p) -> Parser.validate l validated (build p)
         | Repeat p -> Parser.map Many (Parser.many (build p))
         | RepeatSome p -> Parser.map Many (Parser.some (build p))
         | SkipMany p -> Parser.map (fun () -> Unit) (Parser.skipMany (build p))
@@ -246,6 +253,7 @@ let private wrap p = [
     Optional p
     NotFollowedBy p
     Opaque("O", p)
+    Validate("V", p)
     Repeat p
     RepeatSome p
     SkipMany p

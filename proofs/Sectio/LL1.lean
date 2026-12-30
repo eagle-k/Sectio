@@ -1,7 +1,7 @@
 import Sectio.Completeness
 
 /-!
-# Completeness of LL(1) grammars
+# Completeness from a condition on the grammar, close to LL(1)
 
 `Lossless` is a condition on one run, so it has to be shown for every input. This file gives a
 condition on the grammar alone (`OrderedLL1`), and shows that it implies `Lossless` on every input
@@ -13,11 +13,20 @@ decides what is read next. Lookahead (`not` and `eof`) is not covered either.
 
 The condition has two parts:
 
-- **Choices.** In `p ⊕ q`, the next token rules out `p` or `q`. This is LL(1), and also restricts
-  the order: `p` must not succeed without reading a token, unless `q` has no results. The parser
-  never looks ahead, so it would take such a `p` whatever the next token is, and LL(1) alone is
-  not enough (`ll1_not_sufficient`). Swapping the two sides repairs the order (`Ordered.or_swap`).
+- **Choices** (`Ordered`). In `p ⊕ q`, whenever the parser may stay in `p`, `q` has no needed
+  result. The parser never looks ahead, so if `p` can succeed or commit without reading a token,
+  it may stay in `p` whatever the next token is.
 - **No left recursion.** Otherwise the parser may diverge, even if there are no choices (`loop`).
+
+`Ordered` is close to the usual LL(1) condition on a choice (`Disjoint`), but neither implies the
+other in general. Let `C` be the set of what may follow the choice.
+
+- If `C` is not empty, `Ordered` implies `Disjoint` (`Ordered.disjoint`).
+- If `C` is empty, `Ordered` allows both sides to be nullable, and `Disjoint` does not
+  (`ordered_not_disjoint`). Nothing is lost, because no result is needed.
+- `Disjoint` does not imply `Ordered`, because it ignores the order of the sides. It is not enough
+  for completeness (`ll1_not_sufficient`). If neither side can commit without reading a token,
+  `Ordered` holds in one of the two orders (`Ordered.or_swap`).
 
 Neither the rules nor the kinds of tokens have to be finite. They matter in two other places:
 
@@ -199,6 +208,20 @@ def OrderedLL1 (g : AppGrammar T N) (p : AppTerm T N A) : Prop :=
 /-- The usual LL(1) condition on a choice. It does not depend on the order of the sides. -/
 def Disjoint (τ : Table T N) (p q : AppTerm T N A) (C : Next T) : Prop :=
   (∀ o, ¬ (p.Predict τ C o ∧ q.Predict τ C o)) ∧ ¬ (p.Nullable τ ∧ q.Nullable τ)
+
+/-- If something may follow the choice, the condition implies the usual one. -/
+theorem Ordered.disjoint {τ : Table T N} {p q : AppTerm T N A} {C : Next T}
+    (h : Ordered τ p q C) (hC : ∃ o, C o) : Disjoint τ p q C := by
+  refine ⟨fun o ⟨hp, hq⟩ => h o (hp.imp id fun hp => .inl hp.1) hq, fun ⟨hp, hq⟩ => ?_⟩
+  obtain ⟨o, ho⟩ := hC
+  exact h o (.inr (.inl hp)) (.inr ⟨hq, ho⟩)
+
+/-- If nothing may follow the choice, the condition does not imply the usual one: both sides of
+`pure 0 ⊕ pure 1` are nullable, but none of their results is needed. -/
+theorem ordered_not_disjoint (τ : Table T N) :
+    Ordered τ (.pure 0) (.pure 1) (fun _ => False) ∧
+      ¬ Disjoint τ (.pure 0) (.pure 1) (fun _ => False) := by
+  simp [Ordered, Disjoint, AppTerm.Predict, AppTerm.First, AppTerm.Nullable]
 
 /-- The LL(1) condition is enough if the left side cannot succeed or commit at once. -/
 theorem Ordered.of_disjoint {τ : Table T N} {p q : AppTerm T N A} {C : Next T}
@@ -409,8 +432,8 @@ theorem rules_lossless (hτ : τ.Covers g)
       exact .rule ((h _ r.2).lossless hτ hi ihr
         fun m him hm A r => ih (w.size - m) (by omega) hm ⟨A, r⟩ rfl)
 
-/-- **LL(1) grammars lose nothing.** If the grammar satisfies the condition, no choice discards
-a result that reads the whole input, whatever the input is. -/
+/-- **Nothing is lost.** If the grammar satisfies the condition, no choice discards a result that
+reads the whole input, whatever the input is. -/
 theorem OrderedLL1.lossless {p : AppTerm T N A} (h : OrderedLL1 g p) (w : Array T) :
     Lossless g.toGrammar w p.toTerm 0 (.all w) := by
   obtain ⟨τ, hτ, hp, hr, hl⟩ := h
@@ -419,8 +442,8 @@ theorem OrderedLL1.lossless {p : AppTerm T N A} (h : OrderedLL1 g p) (w : Array 
   obtain rfl : j = w.size := hj
   exact Array.getElem?_size ..
 
-/-- **Completeness of LL(1) grammars.** On every input, running `p` with `eof` finds exactly the
-results of `p` that read the whole input. -/
+/-- **Completeness.** If the grammar satisfies the condition, then on every input, running `p` with
+`eof` finds exactly the results of `p` that read the whole input. -/
 theorem OrderedLL1.complete_iff {p : AppTerm T N A} (h : OrderedLL1 g p) (w : Array T) (a : A) :
     (∃ log j, Returns g.toGrammar p.toTerm.complete w 0 (log, .success a j)) ↔
       Spec g.toGrammar p.toTerm w 0 a w.size :=

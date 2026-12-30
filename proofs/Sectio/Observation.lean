@@ -378,13 +378,13 @@ theorem Preserves.map_iff {f : A → B} {K : Observation B R} (hi : i ≤ w.size
   · exact fun ht => .bind (ht.congr hi h) fun _ _ _ _ => .pure ..
 
 /-- **A choice whose value is ignored**, `map (fun _ => ()) (p ⊕ q)`. The values of `p` and `q` may
-differ. What still matters is where they stop, because this decides how the rest is read. Only the
-positions `k` from which something can be observed count, and the last three hypotheses each concern
-one outcome of `p`:
+differ. What still matters is where they stop, because this decides how the rest is read. Call `k` an
+observable position if `K () k r` for some `r`. The last three hypotheses each concern one outcome
+of `p`:
 
-- success: `p` can also stop wherever `q` can.
+- success: `p` can also stop at every observable position where `q` can.
 - recoverable: `q` runs, so it must satisfy the condition itself.
-- committed: `q` cannot stop anywhere.
+- committed: `q` cannot stop at an observable position.
 
 `ignored_position_needed` shows that the hypothesis on success cannot be dropped. -/
 theorem Preserves.map_ignore {p q : Term T N A} {K : Observation Unit R} (hi : i ≤ w.size)

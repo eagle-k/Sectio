@@ -166,6 +166,8 @@ theorem label_expected (l m : Label) : .label l (.expected m) ≃ᵣ (.expected 
 
 theorem label_empty (l : Label) : .label l .empty ≃ᵣ (.empty : Term T N A) := .refl .empty
 
+theorem label_abort (l : Label) : .label l .abort ≃ᵣ (.abort : Term T N A) := .refl .abort
+
 theorem quiet_label (l : Label) (p : Term T N A) : .quiet (.label l p) ≃ᵣ .quiet p := .refl p
 
 theorem label_quiet (l : Label) (p : Term T N A) : .label l (.quiet p) ≃ᵣ .quiet p := .refl p

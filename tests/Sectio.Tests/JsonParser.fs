@@ -128,41 +128,32 @@ let private quotedString =
 
 /// How deeply arrays and objects can be nested. Section 9 allows such a limit. Without one, deep input overflows
 /// the stack, which on .NET ends the whole process. The limit is this low because of Python: a nested object takes
-/// 17 stack frames there, and Python allows 1000 in total by default, including those of the caller.
+/// about 16 stack frames there, and Python allows 1000 in total by default, including those of the caller.
 let private maxDepth = 32
 
-/// depth is the number of arrays and objects around the value.
-let rec private value (depth: int) : Parser<Scalar, Json> = parser {
-    let comma = symbol ","
+let private value =
+    Parser.recursiveUpTo maxDepth (fun value ->
+        let comma = symbol ","
 
-    let field = parser {
-        let! name = quotedString
-        let! _ = symbol ":"
-        let! x = value (depth + 1)
-        return name, x
-    }
+        let field = parser {
+            let! name = quotedString
+            let! _ = symbol ":"
+            let! x = value
+            return name, x
+        }
 
-    let tooDeep =
-        Text.oneOf "[{"
-        >>. Parser.must (Parser.expected $"at most {maxDepth} levels of nesting")
-
-    return!
         Parser.choice [
-            if depth = maxDepth then
-                tooDeep
             symbol "null" |>> fun _ -> Null
             symbol "true" |>> fun _ -> Bool true
             symbol "false" |>> fun _ -> Bool false
             lexeme number |>> Number
             quotedString |>> String
-            Parser.between (symbol "[") (symbol "]") (Parser.sepBy (value (depth + 1)) comma)
-            |>> Array
+            Parser.between (symbol "[") (symbol "]") (Parser.sepBy value comma) |>> Array
             Parser.between (symbol "{") (symbol "}") (Parser.sepBy field comma) |>> Object
-        ]
-}
+        ])
 
 /// A JSON text is any value, not only an object or an array.
-let private parse (s: string) : Result<Json, TextError> = Text.runAll (space >>. value 0) s
+let private parse (s: string) : Result<Json, TextError> = Text.runAll (space >>. value) s
 
 // ---- Tests ----
 
@@ -310,7 +301,7 @@ let tests =
                     assertThat (parse (arrays 32)).IsOk isTrue
                     assertThat (parse (objects 32)).IsOk isTrue
                     assertThat (parse (arrays 33)) (isEqualTo (tooDeep 33))
-                    assertThat (parse (objects 33)) (isEqualTo (tooDeep 161))
+                    assertThat (parse (objects 33)) (isEqualTo (tooDeep 165))
                     // Must be an error as well, not a stack overflow. Longer input takes too long on Python.
                     assertThat (parse (String.replicate 10000 "[")) (isEqualTo (tooDeep 33))
             )

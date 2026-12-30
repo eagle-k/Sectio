@@ -51,6 +51,7 @@ type Grammar =
     | Repeat of Grammar
     | RepeatSome of Grammar
     | SkipMany of Grammar
+    | ManyTill of Grammar * Grammar
     | Count of int * Grammar
     | Option of Grammar
     | Map2 of Grammar * Grammar
@@ -114,6 +115,7 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | Repeat p -> Reference.map Many (Reference.many (build p))
         | RepeatSome p -> Reference.map Many (Reference.some (build p))
         | SkipMany p -> Reference.map (fun () -> Unit) (Reference.skipMany (build p))
+        | ManyTill(p, q) -> Reference.map Many (Reference.manyTill (build p) (build q))
         | Count(n, p) -> Reference.map Many (Reference.count n (build p))
         | Option p -> Reference.option Unit (build p)
         | Map2(p, q) -> Reference.map2 (fun a b -> Pair(a, b)) (build p) (build q)
@@ -172,6 +174,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | Repeat p -> Parser.map Many (Parser.many (build p))
         | RepeatSome p -> Parser.map Many (Parser.some (build p))
         | SkipMany p -> Parser.map (fun () -> Unit) (Parser.skipMany (build p))
+        | ManyTill(p, q) -> Parser.map Many (Parser.manyTill (build p) (build q))
         | Count(n, p) -> Parser.map Many (Parser.count n (build p))
         | Option p -> Parser.option Unit (build p)
         | Map2(p, q) -> Parser.map2 (fun a b -> Pair(a, b)) (build p) (build q)
@@ -268,6 +271,7 @@ let private smallGrammars = [
             yield KeepRight(p, q)
             yield Between(p, q, Item)
             yield Choice [ p; q; Satisfy 'b' ]
+            yield ManyTill(p, q)
             yield SepBy(p, q)
             yield SepBy1(p, q)
             yield Chainl1(p, q)
@@ -326,6 +330,11 @@ let tests =
             returns
                 "many raises EmptyRepetition where it stops"
                 (Bind(Item, Repeat Succeed, Empty))
+                "a"
+                (RepeatedEmpty 1)
+            returns
+                "manyTill raises EmptyRepetition where it stops"
+                (Bind(Item, ManyTill(Succeed, Satisfy 'b'), Empty))
                 "a"
                 (RepeatedEmpty 1)
             test (

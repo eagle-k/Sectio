@@ -130,6 +130,12 @@ let rec private manySpec (p: P<char, int>) : P<char, int list> =
     (p >>= fun x -> delay (fun () -> manySpec p) >>= fun xs -> succeed (x :: xs))
     <+> succeed []
 
+/// The recursive definition of manyTill.
+let rec private manyTillSpec (p: P<char, int>) (finish: P<char, int>) : P<char, int list> =
+    (finish >>= fun _ -> succeed [])
+    <+> (p
+         >>= fun x -> delay (fun () -> manyTillSpec p finish) >>= fun xs -> succeed (x :: xs))
+
 /// The recursive definition of chainl1.
 let private chainl1Spec (p: P<char, int>) (op: P<char, int -> int -> int>) : P<char, int> =
     let rec rest x =
@@ -235,6 +241,14 @@ let tests =
                     law1 "the loop agrees with the recursive definition" (fun p ->
                         let p = consuming p
                         same (many p) (manySpec p))
+                ]
+            )
+            testList (
+                "manyTill",
+                [
+                    law2 "the loop agrees with the recursive definition" (fun p finish ->
+                        let p = consuming p
+                        same (manyTill p finish) (manyTillSpec p finish))
                 ]
             )
             testList (

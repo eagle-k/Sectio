@@ -142,7 +142,7 @@ module Parser =
     /// it was 60 to 140 levels on Python with its default settings, about 1000 on Node.js, and several thousand
     /// on the main thread of .NET on Linux. Other threads of .NET often have a smaller stack.
     /// For input that is not trusted, limit the depth with recursiveUpTo.
-    /// Repetition, such as many, sepBy and chainl1, is a loop and does not use more stack for longer input.
+    /// Repetition, such as many, count, sepBy and chainl1, is a loop and does not use more stack for longer input.
     let delay (f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> =
         Parser(fun run i ->
             let (Parser p) = f ()
@@ -232,6 +232,26 @@ module Parser =
                 | Committed -> Committed
 
             loop start)
+
+    /// Exactly n repetitions of p. Same as succeed [] if n is 0. Any failure of p makes the whole parser fail in the
+    /// same way. Unlike in many, p may succeed without consuming input, because the number of repetitions is finite.
+    /// Raises ArgumentException if n is negative. If n is computed from the input, check it first, because the
+    /// exception is then raised during the parse.
+    let count (n: int) (Parser p: Parser<'t, 'a>) : Parser<'t, 'a list> =
+        if n < 0 then
+            invalidArg (nameof n) "The count must not be negative."
+
+        Parser(fun run start ->
+            let rec loop acc remaining i =
+                if remaining = 0 then
+                    Success(List.rev acc, i)
+                else
+                    match p run i with
+                    | Success(a, j) -> loop (a :: acc) (remaining - 1) j
+                    | Recoverable -> Recoverable
+                    | Committed -> Committed
+
+            loop [] n start)
 
     /// One or more p, separated by sep. If p fails recoverably after a separator, that separator is not consumed.
     /// A committed failure of sep or p makes the whole parser fail.

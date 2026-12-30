@@ -65,8 +65,7 @@ let private calculates input expected =
 let private block = parser {
     let! length = Parser.item<byte>
 
-    return!
-        List.foldBack (Parser.map2 (fun x xs -> x :: xs)) (List.replicate (int length) Parser.item) (Parser.succeed [])
+    return! Parser.count (int length) Parser.item
 }
 
 /// Counts the parentheses around a digit.
@@ -95,6 +94,52 @@ let tests =
                 (failsAt 0 [ "a"; "b" ])
             returns "option returns the default" (Parser.option 9 digit) "a" (Ok(9, 0))
             returns "skipMany consumes every repetition" (Parser.skipMany digit) "123a" (Ok((), 3))
+            returns "count collects in order and stops after n" (Parser.count 2 digit) "123" (Ok([ 1; 2 ], 2))
+            returns "count 0 does not run the parser" (Parser.count 0 Parser.abort<char, int>) "1" (Ok([], 0))
+            returns "count fails if there are too few" (Parser.count 3 digit) "12a" (failsAt 2 [ "digit" ])
+            returns
+                "count fails recoverably if the parser does"
+                (Parser.option [] (Parser.count 3 digit))
+                "12a"
+                (Ok([], 0))
+            returns
+                "count fails with a committed failure if the parser does"
+                (Parser.option [] (Parser.count 3 (Parser.must digit)))
+                "12a"
+                (failsAt 2 [ "digit" ])
+            returns
+                "count keeps what successful repetitions expected"
+                (Parser.count 2 (Parser.optional (char 'a')) >>. char 'b')
+                "c"
+                (failsAt 0 [ "a"; "b" ])
+            returns
+                "count accepts repetitions that consume nothing"
+                (Parser.count 3 Parser.position)
+                "a"
+                (Ok([ 0; 0; 0 ], 0))
+            test (
+                "a large count does not overflow the stack",
+                fun _ ->
+                    let n = 100_000
+
+                    match Parser.runPrefix (Parser.count n (Parser.succeed 1)) (Array.empty<char>) with
+                    | Ok(xs, position) ->
+                        assertThat (List.length xs) (isEqualTo n)
+                        assertThat position (isEqualTo 0)
+                    | Error _ -> failwith "count failed"
+            )
+            test (
+                "count does not accept a negative number",
+                fun _ ->
+                    let raised =
+                        try
+                            Parser.count -1 digit |> ignore
+                            false
+                        with _ ->
+                            true
+
+                    assertThat raised isTrue
+            )
             returns "sepBy accepts nothing" (Parser.sepBy digit (char ',')) "" (Ok([], 0))
             returns "sepBy1 needs one" (Parser.sepBy1 digit (char ',')) "" (failsAt 0 [ "digit" ])
             returns "sepBy collects in order" (Parser.sepBy digit (char ',')) "1,2,3" (Ok([ 1; 2; 3 ], 5))

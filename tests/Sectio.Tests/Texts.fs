@@ -228,6 +228,15 @@ let tests =
                             (Text.runPrefix (Text.string valid) s)
                             (isEqualTo (Error(TextError.InvalidUnicode position)))
             )
+#if FABLE_COMPILER_BEAM
+            test (
+                "UTF-8 that ends in the middle of a character is invalid Unicode",
+                fun _ ->
+                    // "a", then the first two of the four bytes of an emoji.
+                    let s: string = Fable.Core.BeamInterop.emitErlExpr () "<<97, 240, 159>>"
+                    assertThat (Text.runAll (Text.string "a") s) (isEqualTo (Error(TextError.InvalidUnicode 1)))
+            )
+#endif
             calculates " 1 + 2 * 3" (Ok 7)
             calculates "(1 + 2) * 3" (Ok 9)
             calculates "10 - 3 - 2" (Ok 5)

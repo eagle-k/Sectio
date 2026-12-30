@@ -21,6 +21,7 @@ let private genLeaf: Gen<Grammar> =
         6, Gen.map Satisfy (Gen.item [ 'a'; 'b' ])
         1, Gen.constant Eof
         1, Gen.constant Recurse
+        2, Gen.constant Self
     ]
 
 let rec private genGrammar depth : Gen<Grammar> =
@@ -42,6 +43,7 @@ let rec private genGrammar depth : Gen<Grammar> =
             2, Gen.map Quiet sub
             2, Gen.map Label (Gen.zip genLabel sub)
             1, Gen.map Must sub
+            2, Gen.map Recursive (Gen.zip (Gen.int32 (Range.constant 0 2)) sub)
             1, Gen.map Optional sub
             1, Gen.map NotFollowedBy sub
             1, Gen.map Opaque (Gen.zip genLabel sub)

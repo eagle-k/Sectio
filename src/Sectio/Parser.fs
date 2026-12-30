@@ -132,6 +132,17 @@ module Parser =
             outcome)
 
     /// Defers construction so that recursive grammars can be written. Means the same as the parser it wraps.
+    ///
+    /// A grammar that refers to itself, through delay or parser { ... }, uses the call stack for every level of nesting
+    /// in the input. Without a limit, input that is nested too deeply overflows it:
+    ///   - On .NET, the whole process ends. The exception cannot be caught.
+    ///   - On JavaScript and Python, an exception is raised (RangeError, RecursionError).
+    ///   - On BEAM, the stack grows until memory runs out.
+    /// How deep is too deep depends on the grammar and on the stack that the caller has left. With grammars like JSON,
+    /// it was 60 to 140 levels on Python with its default settings, about 1000 on Node.js, and several thousand
+    /// on the main thread of .NET on Linux. Other threads of .NET often have a smaller stack.
+    /// For input that is not trusted, limit the depth with recursive.
+    /// Repetition, such as many, sepBy and chainl1, is a loop and does not use more stack for longer input.
     let delay (f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> =
         Parser(fun run i ->
             let (Parser p) = f ()
@@ -230,6 +241,24 @@ module Parser =
 
     /// Zero or more p, separated by sep. Treats separators in the same way as sepBy1.
     let sepBy (p: Parser<'t, 'a>) (sep: Parser<'t, 's>) : Parser<'t, 'a list> = option [] (sepBy1 p sep)
+
+    /// A parser that can use itself, nested at most maxDepth levels deep, so that deep input is an error and does not
+    /// overflow the stack. See delay for how many levels the targets can take. f receives the parser for the next level:
+    ///   recursive 32 (fun self -> choice [ digit; between (char '(') (char ')') self ])
+    /// Level 0 is the parser that this function returns, and each self inside is one level deeper. Rules that refer to
+    /// each other can be written inside f, as long as every cycle goes through self.
+    /// Beyond maxDepth, self fails with a committed failure as soon as it is tried, whatever the input is, so that
+    /// orElse cannot go on to read input that is nested too deeply as something else.
+    /// f is called maxDepth + 1 times, once per level and before parsing. Build large parts that do not use self
+    /// outside f, so that the levels share them.
+    /// Raises ArgumentException if maxDepth is negative.
+    let recursive (maxDepth: int) (f: Parser<'t, 'a> -> Parser<'t, 'a>) : Parser<'t, 'a> =
+        if maxDepth < 0 then
+            invalidArg (nameof maxDepth) "The depth must not be negative."
+
+        let tooDeep = must (expected $"at most {maxDepth} levels of nesting")
+        // From the deepest level to level 0.
+        List.fold (fun self _ -> f self) tooDeep [ 0..maxDepth ]
 
     /// An operator and the operand after it.
     let private operation (p: Parser<'t, 'a>) (op: Parser<'t, 'a -> 'a -> 'a>) = map2 (fun f y -> f, y) op p
@@ -359,6 +388,7 @@ module Parser =
     /// Parses from the beginning and returns the result with the next position. Input may be left over.
     /// On BEAM, an input of more than 16,777,215 tokens raises badarg, because it is converted to an Erlang tuple,
     /// which cannot be larger.
+    /// Deeply nested input can overflow the stack, as described at delay.
     let runPrefix (p: Parser<'t, 'a>) (input: 't[]) : Result<'a * int, ParseError> =
 #if FABLE_COMPILER_BEAM
         run p (Beam.tokensOfArray input)
@@ -378,7 +408,7 @@ module Parser =
     let internal complete (p: Parser<'t, 'a>) : Parser<'t, 'a> = bind p (fun a -> map (fun () -> a) eof)
 
     /// Requires the whole input to be consumed.
-    /// On BEAM, the size of the input is limited as in runPrefix.
+    /// The size of the input on BEAM and the depth of nesting are limited as in runPrefix.
     let runAll (p: Parser<'t, 'a>) (input: 't[]) : Result<'a, ParseError> =
         runPrefix (complete p) input |> Result.map fst
 
@@ -395,6 +425,7 @@ type ParserBuilder internal () =
     member _.Combine(p: Parser<'t, unit>, q: Parser<'t, 'a>) : Parser<'t, 'a> = Parser.keepRight p q
 
     /// The body is built when the parser runs, so rules that are functions can refer to themselves.
+    /// Nothing limits how deep they go: see Parser.delay and Parser.recursive.
     member _.Delay(f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> = Parser.delay f
 
 /// Opened automatically together with the namespace.

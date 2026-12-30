@@ -193,7 +193,8 @@ module Text =
     /// Parses s from the beginning and returns the result with the next position. Input may be left over.
     /// The position counts scalar values, so it is not always an index into s.
     /// All of s must be valid Unicode, also the part that is left over.
-    /// On BEAM, the size of the input is limited as in Parser.runPrefix, but no array is left behind.
+    /// The size of the input on BEAM and the depth of nesting are limited as in Parser.runPrefix.
+    /// On BEAM, no array is left behind.
     let runPrefix (p: Parser<Scalar, 'a>) (s: string) : Result<'a * int, TextError> =
         match Scalar.listOfString s with
         | Ok scalars -> Parser.runPrefixOfList p scalars |> Result.mapError TextError.Syntax

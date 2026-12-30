@@ -148,6 +148,16 @@ let sepBy1 p sep =
 
 let sepBy p sep = orElse (sepBy1 p sep) (succeed [])
 
+/// The parser for level n is f applied to the parser for level n + 1. Levels beyond maxDepth fail.
+let recursive maxDepth (f: P<'t, 'a> -> P<'t, 'a>) : P<'t, 'a> =
+    let rec level n =
+        if n > maxDepth then
+            must (expected $"at most {maxDepth} levels of nesting")
+        else
+            f (delay (fun () -> level (n + 1)))
+
+    level 0
+
 /// Equivalent to the recursive definition, which Laws.fs spells out:
 ///   chainl1 p op = bind p rest
 ///   rest x = orElse (bind op (fun f -> bind p (fun y -> rest (f x y)))) (succeed x)

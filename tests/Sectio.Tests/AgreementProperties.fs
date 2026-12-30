@@ -50,6 +50,7 @@ let rec private genGrammar depth : Gen<Grammar> =
             1, Gen.map Repeat sub
             1, Gen.map RepeatSome sub
             1, Gen.map SkipMany sub
+            1, Gen.map ManyTill (Gen.zip sub sub)
             1, Gen.map Count (Gen.zip (Gen.int32 (Range.constant 0 3)) sub)
             1, Gen.map Option sub
             1, Gen.map Map2 (Gen.zip sub sub)

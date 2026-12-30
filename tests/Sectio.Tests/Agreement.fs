@@ -36,6 +36,9 @@ type Grammar =
     | Eof
     /// Consumes one token, then runs the whole grammar again. Consuming first rules out left recursion.
     | Recurse
+    /// The parser for the next level of the innermost RecursiveUpTo around it. Same as Empty if there is none.
+    | Self
+    | RecursiveUpTo of maxDepth: int * Grammar
     /// Continues with the second grammar if the first returned something "a"-like (see chooses), else the third.
     | Bind of Grammar * Grammar * Grammar
     | OrElse of Grammar * Grammar
@@ -80,7 +83,9 @@ let private spanned (value, start, finish) =
 let private operator op a b = Pair(op, Pair(a, b))
 
 let private toReference (whole: Grammar) : Reference.P<char, Value> =
-    let rec build grammar : Reference.P<char, Value> =
+    let rec buildIn (self: Reference.P<char, Value>) grammar : Reference.P<char, Value> =
+        let build = buildIn self
+
         match grammar with
         | Succeed -> Reference.succeed Unit
         | Empty -> Reference.empty
@@ -92,7 +97,9 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | Eof -> Reference.map (fun () -> Unit) Reference.eof
         | Recurse ->
             Reference.bind Reference.item (fun c ->
-                Reference.map (fun v -> Pair(Char c, v)) (Reference.delay (fun () -> build whole)))
+                Reference.map (fun v -> Pair(Char c, v)) (Reference.delay (fun () -> buildIn Reference.empty whole)))
+        | Self -> self
+        | RecursiveUpTo(maxDepth, p) -> Reference.recursiveUpTo maxDepth (fun self -> buildIn self p)
         | Bind(p, q, r) ->
             let p, q, r = build p, build q, build r
             Reference.bind p (fun v -> Reference.map (fun v' -> Pair(v, v')) (if chooses v then q else r))
@@ -130,10 +137,12 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
 
             Reference.makeExprParser (build term) (List.map (List.map toOperator) table)
 
-    build whole
+    buildIn Reference.empty whole
 
 let private toParser (whole: Grammar) : Parser<char, Value> =
-    let rec build grammar : Parser<char, Value> =
+    let rec buildIn (self: Parser<char, Value>) grammar : Parser<char, Value> =
+        let build = buildIn self
+
         match grammar with
         | Succeed -> Parser.succeed Unit
         | Empty -> Parser.empty
@@ -145,7 +154,9 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | Eof -> Parser.map (fun () -> Unit) Parser.eof
         | Recurse ->
             Parser.bind Parser.item (fun c ->
-                Parser.map (fun v -> Pair(Char c, v)) (Parser.delay (fun () -> build whole)))
+                Parser.map (fun v -> Pair(Char c, v)) (Parser.delay (fun () -> buildIn Parser.empty whole)))
+        | Self -> self
+        | RecursiveUpTo(maxDepth, p) -> Parser.recursiveUpTo maxDepth (fun self -> buildIn self p)
         | Bind(p, q, r) ->
             let p, q, r = build p, build q, build r
             Parser.bind p (fun v -> Parser.map (fun v' -> Pair(v, v')) (if chooses v then q else r))
@@ -183,7 +194,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
 
             Parser.makeExprParser (build term) (List.map (List.map toOperator) table)
 
-    build whole
+    buildIn Parser.empty whole
 
 // ---- Comparison ----
 
@@ -264,6 +275,11 @@ let private smallGrammars = [
             for q in wrap q do
                 yield OrElse(p, q)
                 yield Bind(Optional p, q, q)
+
+            for maxDepth in 0..2 do
+                yield RecursiveUpTo(maxDepth, OrElse(Bind(p, Self, Self), q))
+                yield OrElse(RecursiveUpTo(maxDepth, Bind(p, Optional Self, q)), Item)
+                yield RecursiveUpTo(maxDepth, SepBy(OrElse(p, Self), q))
 ]
 
 let private returns name grammar input expected =

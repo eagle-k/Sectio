@@ -88,6 +88,22 @@ module Text =
             let n = Scalar.value scalar
             0x30 <= n && n <= 0x39)
 
+    /// One of the hexadecimal digits 0 to 9, A to F and a to f.
+    let hexDigitChar: Parser<Scalar, Scalar> =
+        Parser.satisfy "hexadecimal digit" (fun scalar ->
+            let n = Scalar.value scalar
+            (0x30 <= n && n <= 0x39) || (0x41 <= n && n <= 0x46) || (0x61 <= n && n <= 0x66))
+
+    /// Like hexDigitChar, but returns the value of the digit, from 0 to 15.
+    let hexDigit: Parser<Scalar, int> =
+        hexDigitChar
+        |>> fun scalar ->
+            let n = Scalar.value scalar
+
+            if n <= 0x39 then n - 0x30
+            elif n <= 0x46 then n - 0x41 + 10
+            else n - 0x61 + 10
+
     // ---- White space ----
 
     /// The Unicode property White_Space, written out because the targets disagree on it.

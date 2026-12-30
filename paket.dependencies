@@ -3,6 +3,7 @@ source https://api.nuget.org/v3/index.json
 storage: none
 
 framework: net10.0
+nuget Fable.Core 5.6.1
 nuget FSharp.Core 10.1.404
 nuget Scriptorium.Hedgehog 1.0.2
 nuget Scriptorium.Ink 1.1.0

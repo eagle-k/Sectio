@@ -11,6 +11,7 @@
     <Compile Include="Derived.fs" />
     <Compile Include="Scalars.fs" />
     <Compile Include="Texts.fs" />
+    <Compile Include="ProcessDictionary.fs" />
     <Compile Include="Laws.fs" />
     <Compile Include="Lambda.fs" />
     <Compile Include="LambdaProperties.fs" />

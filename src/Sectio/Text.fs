@@ -245,3 +245,106 @@ module Text =
             None
         else
             loop 1 1 position (CodePoints.ofString s)
+
+    // ---- Error messages ----
+
+    /// How many scalar values formatError shows on each side of the position.
+    let private excerptLength = 40
+
+    let private isLineEnd (scalar: Scalar) : bool =
+        let n = Scalar.value scalar
+        n = 0x0A || n = 0x0D
+
+    /// Characters that could break the layout of an error message: control characters except the tab,
+    /// line and paragraph separators, and controls of the text direction.
+    let private disturbsLayout (scalar: Scalar) : bool =
+        let n = Scalar.value scalar
+
+        (n <= 0x1F && n <> 0x09)
+        || (0x7F <= n && n <= 0x9F)
+        || n = 0x061C
+        || n = 0x200E
+        || n = 0x200F
+        || (0x2028 <= n && n <= 0x202E)
+        || (0x2066 <= n && n <= 0x2069)
+
+    /// The part of a line around a position, and the white space that puts a caret below that position.
+    /// before is the part of the line before the position, and rest is everything after it, also further lines.
+    let private excerpt (before: Scalar list) (rest: Scalar list) : string * string =
+        let show scalars =
+            scalars
+            |> List.map (fun scalar ->
+                if disturbsLayout scalar then
+                    "\uFFFD"
+                else
+                    Scalar.toString [ scalar ])
+            |> String.concat ""
+
+        let blank scalar =
+            if Scalar.value scalar = 0x09 then "\t" else " "
+
+        // Between \r and \n, the \r is before the position. It is not shown, but the caret still moves past it.
+        let visible, lineEnd = List.partition (isLineEnd >> not) before
+        let hidden = max 0 (List.length visible - excerptLength)
+        let left = List.skip hidden visible
+        // One more than is shown, to see whether the line goes on.
+        let right =
+            rest |> List.truncate (excerptLength + 1) |> List.takeWhile (isLineEnd >> not)
+
+        let leftMark, leftBlank = if hidden > 0 then "\u2026", " " else "", ""
+        let rightMark = if List.length right > excerptLength then "\u2026" else ""
+
+        leftMark + show left + show (List.truncate excerptLength right) + rightMark,
+        leftBlank + String.concat "" (List.map blank (left @ lineEnd))
+
+    /// Describes an error for people, with its line and column in s and, for a syntax error, the line itself:
+    ///
+    ///     example.json:3:13: expected digit
+    ///       |
+    ///     3 |   "age": 12.,
+    ///       |             ^
+    ///
+    /// name says where s comes from, for example a file name. s must be the string that was parsed.
+    /// Lines are separated by \n, and there is none at the end. Lines and columns are those of tryLineColumn.
+    /// If the position has none, its number is given instead. The line is only shown if all of s is valid Unicode.
+    /// Of a long line, at most 40 scalar values on each side of the position are shown, with … for the rest.
+    ///
+    /// The caret is placed by counting scalar values. If wide or combining characters or emoji come before it,
+    /// it may appear in a different place, because the width of characters on the screen is not considered.
+    ///
+    /// In the line from s, control characters except tabs, and characters that separate lines or change the text
+    /// direction, are replaced by U+FFFD. This only protects the layout and does not make the message safe for every
+    /// terminal. name and the labels are not changed at all, even if they contain line breaks.
+    /// If they are not trusted, or for output such as HTML, the caller has to escape them or the message.
+    let formatError (name: string option) (s: string) (error: TextError) : string =
+        let place position lineColumn =
+            match name, lineColumn with
+            | Some name, Some(line, column) -> $"{name}:{line}:{column}: "
+            | None, Some(line, column) -> $"{line}:{column}: "
+            | Some name, None -> $"{name}: position {position}: "
+            | None, None -> $"position {position}: "
+
+        match error with
+        | TextError.InvalidUnicode position -> place position (tryLineColumn s position) + "invalid Unicode"
+        | TextError.Syntax Unexplained ->
+            match name with
+            | Some name -> $"{name}: parsing failed"
+            | None -> "parsing failed"
+        | TextError.Syntax(Expected(position, labels)) ->
+            let lineColumn = tryLineColumn s position
+
+            let header =
+                place position lineColumn
+                + "expected "
+                + String.concat " or " (sortLabels labels)
+
+            match lineColumn, Scalar.listOfString s with
+            | Some(line, column), Ok scalars ->
+                let before, rest =
+                    scalars |> List.skip (position - (column - 1)) |> List.splitAt (column - 1)
+
+                let source, blanks = excerpt before rest
+                let number = $"{line}"
+                let margin = String.replicate number.Length " " + " |"
+                String.concat "\n" [ header; margin; $"{number} | {source}"; $"{margin} {blanks}^" ]
+            | _ -> header

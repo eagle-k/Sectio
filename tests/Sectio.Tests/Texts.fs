@@ -72,6 +72,18 @@ let private stringsOf (pieces: string list) (maxLength: int) : string list =
 let private lineColumns name s positions expected =
     test (name, fun _ -> assertThat (List.map (Text.tryLineColumn s) positions) (isEqualTo expected))
 
+// ---- Error messages ----
+
+let private formats name source s error expected =
+    test ($"formatError: {name}", fun _ -> assertThat (Text.formatError source s error) (isEqualTo expected))
+
+let private expectedAt position labels =
+    TextError.Syntax(Expected(position, set labels))
+
+/// The whole message, line by line, for an error at the position without a name.
+let private shows name s position (expected: string list) =
+    formats name None s (expectedAt position [ "x" ]) (String.concat "\n" expected)
+
 // ---- Tests ----
 
 let tests =
@@ -268,6 +280,174 @@ let tests =
                             failwith $"not increasing: {results}"
 
                         assertThat (Text.tryLineColumn s (length + 1)) (isEqualTo None)
+            )
+            formats
+                "a name, a line and a caret"
+                (Some "example.json")
+                "{\n  \"name\": \"a\",\n  \"age\": 12.,\n}"
+                (expectedAt 29 [ "digit" ])
+                "example.json:3:13: expected digit\n  |\n3 |   \"age\": 12.,\n  |             ^"
+            formats
+                "labels are sorted by code point"
+                None
+                "a"
+                (expectedAt 0 [ "\U0001F600"; "\uFF5E"; "b"; "B" ])
+                "1:1: expected B or b or \uFF5E or \U0001F600\n  |\n1 | a\n  | ^"
+            formats "Unexplained" None "a" (TextError.Syntax Unexplained) "parsing failed"
+            formats "Unexplained with a name" (Some "f") "a" (TextError.Syntax Unexplained) "f: parsing failed"
+            formats
+                "invalid Unicode"
+                None
+                (invalidAfter "a\n\U0001F600")
+                (TextError.InvalidUnicode 3)
+                "2:2: invalid Unicode"
+            formats
+                "invalid Unicode with a name"
+                (Some "f")
+                (invalidAfter "")
+                (TextError.InvalidUnicode 0)
+                "f:1:1: invalid Unicode"
+            formats
+                "invalid Unicode at an unknown position"
+                (Some "f")
+                "a"
+                (TextError.InvalidUnicode 17)
+                "f: position 17: invalid Unicode"
+            formats
+                "invalid Unicode at an unknown position without a name"
+                None
+                "a"
+                (TextError.InvalidUnicode 17)
+                "position 17: invalid Unicode"
+            formats "beyond the end" (Some "f") "a" (expectedAt 2 [ "x"; "y" ]) "f: position 2: expected x or y"
+            formats "a negative position" None "a" (expectedAt -1 [ "x" ]) "position -1: expected x"
+            formats
+                "no line from a string with invalid Unicode"
+                None
+                (invalidAfter "a")
+                (expectedAt 0 [ "x" ])
+                "1:1: expected x"
+            formats
+                "the name and the labels are not changed"
+                (Some "\u001B\u202E\n")
+                "\u001B"
+                (expectedAt 0 [ "\u0007\u2028" ])
+                "\u001B\u202E\n:1:1: expected \u0007\u2028\n  |\n1 | \uFFFD\n  | ^"
+
+            shows "an empty string" "" 0 [ "1:1: expected x"; "  |"; "1 | "; "  | ^" ]
+            shows "an empty line" "a\n\nb" 2 [ "2:1: expected x"; "  |"; "2 | "; "  | ^" ]
+            shows "the end" "a\nbc" 4 [ "2:3: expected x"; "  |"; "2 | bc"; "  |   ^" ]
+            shows "the end after \\n" "a\n" 2 [ "2:1: expected x"; "  |"; "2 | "; "  | ^" ]
+            shows "at \\n" "a\nb" 1 [ "1:2: expected x"; "  |"; "1 | a"; "  |  ^" ]
+            shows "at \\r" "a\rb" 1 [ "1:2: expected x"; "  |"; "1 | a"; "  |  ^" ]
+            shows "after \\r" "a\rb" 2 [ "2:1: expected x"; "  |"; "2 | b"; "  | ^" ]
+            shows "at the \\r of \\r\\n" "a\r\nb" 1 [ "1:2: expected x"; "  |"; "1 | a"; "  |  ^" ]
+            shows "at the \\n of \\r\\n" "a\r\nb" 2 [ "1:3: expected x"; "  |"; "1 | a"; "  |   ^" ]
+            shows "after \\r\\n" "a\r\nb" 3 [ "2:1: expected x"; "  |"; "2 | b"; "  | ^" ]
+            shows "line 10" (String.replicate 9 "\n" + "abc") 10 [ "10:2: expected x"; "   |"; "10 | abc"; "   |  ^" ]
+            shows "line 123" (String.replicate 122 "\n" + "abc\nd") 123 [
+                "123:2: expected x"
+                "    |"
+                "123 | abc"
+                "    |  ^"
+            ]
+            shows "tabs" "\ta\tb\tc" 3 [ "1:4: expected x"; "  |"; "1 | \ta\tb\tc"; "  | \t \t^" ]
+            shows "characters outside ASCII" "日本\U0001F600e\u0301!" 5 [
+                "1:6: expected x"
+                "  |"
+                "1 | 日本\U0001F600e\u0301!"
+                "  |      ^"
+            ]
+            test (
+                "formatError replaces exactly the characters that disturb the layout",
+                fun _ ->
+                    let ranges = [
+                        0x00, 0x08
+                        0x0B, 0x0C
+                        0x0E, 0x1F
+                        0x7F, 0x9F
+                        0x061C, 0x061C
+                        0x200E, 0x200F
+                        0x2028, 0x202E
+                        0x2066, 0x2069
+                    ]
+
+                    let candidates =
+                        [ 0x00..0x09 ]
+                        @ [ 0x0B; 0x0C ]
+                        @ [ 0x0E..0xA0 ]
+                        @ [ 0x061B..0x061D ]
+                        @ [ 0x200D..0x2010 ]
+                        @ [ 0x2027..0x202F ]
+                        @ [ 0x2065..0x206A ]
+
+                    for n in candidates do
+                        let c = Scalar.toString [ (Scalar.tryCreate n).Value ]
+                        let replaced = List.exists (fun (first, last) -> first <= n && n <= last) ranges
+                        let shown = if replaced then "\uFFFD" else c
+                        let blank = if n = 0x09 then "\t" else " "
+
+                        assertThat
+                            (Text.formatError None ("a" + c + "b") (expectedAt 2 [ "x" ]))
+                            (isEqualTo $"1:3: expected x\n  |\n1 | a{shown}b\n  |  {blank}^")
+            )
+            test (
+                "formatError shows 40 scalar values on each side",
+                fun _ ->
+                    // Emoji, because their length in a string differs between targets.
+                    let left n =
+                        "\t" + String.replicate (n - 1) "\U0001F600"
+
+                    let right n =
+                        String.replicate (n - 1) "\U0001F601" + "z"
+
+                    let check before after lineEnd source blanks =
+                        let s = "first\n" + left before + right after + lineEnd + "last"
+
+                        assertThat
+                            (Text.formatError None s (expectedAt (6 + before) [ "x" ]))
+                            (isEqualTo $"2:{before + 1}: expected x\n  |\n2 | {source}\n  | {blanks}^")
+
+                    let cutLeft = "\u2026" + String.replicate 40 "\U0001F600"
+                    let cutRight = String.replicate 40 "\U0001F601" + "\u2026"
+                    let spaces n = String.replicate n " "
+
+                    for lineEnd in [ "\n"; "\r"; "\r\n" ] do
+                        check 40 40 lineEnd (left 40 + right 40) ("\t" + spaces 39)
+                        check 41 40 lineEnd (cutLeft + right 40) (spaces 41)
+                        check 40 41 lineEnd (left 40 + cutRight) ("\t" + spaces 39)
+                        check 41 41 lineEnd (cutLeft + cutRight) (spaces 41)
+            )
+            // The \r before the position does not count as one of the 40.
+            shows "40 characters before \\r\\n" (String.replicate 40 "a" + "\r\n") 41 [
+                "1:42: expected x"
+                "  |"
+                "1 | " + String.replicate 40 "a"
+                "  | " + String.replicate 41 " " + "^"
+            ]
+            shows "41 characters before \\r\\n" (String.replicate 41 "a" + "\r\n") 42 [
+                "1:43: expected x"
+                "  |"
+                "1 | \u2026" + String.replicate 40 "a"
+                "  | " + String.replicate 42 " " + "^"
+            ]
+            shows "a very long line" (String.replicate 100000 "a") 50000 [
+                "1:50001: expected x"
+                "  |"
+                "1 | \u2026" + String.replicate 80 "a" + "\u2026"
+                "  | " + String.replicate 41 " " + "^"
+            ]
+            test (
+                "formatError after runAll",
+                fun _ ->
+                    let s = "1 +\n  x"
+
+                    match Text.runAll (Text.space >>. calculator ()) s with
+                    | Ok _ -> failwith "unexpected outcome"
+                    | Error error ->
+                        assertThat
+                            (Text.formatError (Some "calc") s error)
+                            (isEqualTo "calc:2:3: expected \"(\" or \"-\" or integer\n  |\n2 |   x\n  |   ^")
             )
 #if FABLE_COMPILER_BEAM
             test (

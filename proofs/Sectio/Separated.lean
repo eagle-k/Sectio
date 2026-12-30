@@ -1,4 +1,4 @@
-import Sectio.Soundness
+import Sectio.Termination
 
 /-!
 # Termination of separated repetitions
@@ -7,6 +7,10 @@ import Sectio.Soundness
 They terminate if neither `p` nor the separator diverges,
 and the two together never succeed without consuming input.
 Each of them alone may do so. As for `many`, this is sufficient, but not necessary.
+
+These theorems assume that `p` returns, so they cannot be used for a `p` that contains the same
+repetition again, such as a list of lists. `Grammar.NoLeftRecursion.returns` covers that case
+(see `Sectio.NestedTermination`).
 -/
 
 namespace Sectio

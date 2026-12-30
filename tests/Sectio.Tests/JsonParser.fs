@@ -311,8 +311,8 @@ let tests =
                     assertThat (parse (objects 32)).IsOk isTrue
                     assertThat (parse (arrays 33)) (isEqualTo (tooDeep 33))
                     assertThat (parse (objects 33)) (isEqualTo (tooDeep 161))
-                    // Must be an error as well, not a stack overflow.
-                    assertThat (parse (String.replicate 100000 "[")) (isEqualTo (tooDeep 33))
+                    // Must be an error as well, not a stack overflow. Longer input takes too long on Python.
+                    assertThat (parse (String.replicate 10000 "[")) (isEqualTo (tooDeep 33))
             )
         ]
     )

@@ -25,6 +25,13 @@ module internal Beam =
     let tokensOf (input: 't list) : Tokens<'t> =
         Fable.Core.BeamInterop.emitErlExpr input "erlang:list_to_tuple($0)"
 
+    /// Like tokensOf, but for an array. Array.toList would fail in generic code: Fable 5.28.0 looks up every array
+    /// in the process dictionary there, but a byte[] is not in it. It is a tuple that refers to an atomics array.
+    let tokensOfArray (input: 't[]) : Tokens<'t> =
+        Fable.Core.BeamInterop.emitErlExpr
+            input
+            "erlang:list_to_tuple((fun(A) -> case fable_utils:is_byte_array(A) of true -> fable_utils:byte_array_to_list(A); false -> erlang:get(A) end end)($0))"
+
     let tokenCount (tokens: Tokens<'t>) : int =
         Fable.Core.BeamInterop.emitErlExpr tokens "erlang:tuple_size($0)"
 

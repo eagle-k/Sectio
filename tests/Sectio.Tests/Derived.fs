@@ -59,6 +59,16 @@ let private calculates input expected =
         fun _ -> assertThat (Parser.runAll (expression ()) ((input: string).ToCharArray())) (isEqualTo expected)
     )
 
+// ---- Bytes ----
+
+/// A length, then as many bytes.
+let private block = parser {
+    let! length = Parser.item<byte>
+
+    return!
+        List.foldBack (Parser.map2 (fun x xs -> x :: xs)) (List.replicate (int length) Parser.item) (Parser.succeed [])
+}
+
 // ---- Tests ----
 
 let tests =
@@ -144,6 +154,17 @@ let tests =
                     let input = Array.init 10_001 (fun i -> if i % 2 = 0 then '1' else '-')
                     assertThat (Parser.runAll (Parser.chainl1 digit minus) input) (isEqualTo (Ok -4_999))
                     assertThat (Parser.runAll (Parser.chainr1 digit minus) input) (isEqualTo (Ok 1))
+            )
+            test (
+                "the tokens can be bytes",
+                fun _ ->
+                    let ok: Result<byte list, ParseError> = Ok [ 0uy; 255uy ]
+                    assertThat (Parser.runAll block [| 2uy; 0uy; 255uy |]) (isEqualTo ok)
+                    assertThat (Parser.runPrefix block [| 1uy; 7uy; 8uy |]) (isEqualTo (Ok([ 7uy ], 2)))
+                    assertThat (Parser.runAll block (Array.map byte [| 1; 128 |])) (isEqualTo (Ok [ 128uy ]))
+                    assertThat (Parser.runAll block (Array.zeroCreate 1)) (isEqualTo (Ok []))
+                    assertThat (Parser.runAll block [| 0uy; 1uy |]) (isEqualTo (failsAt 1 [ "end of input" ]))
+                    assertThat (Parser.runAll Parser.eof (Array.empty<byte>)) (isEqualTo (Ok()))
             )
             calculates "1+2*3" (Ok 7)
             calculates "(1+2)*3" (Ok 9)

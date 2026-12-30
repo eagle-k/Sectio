@@ -361,7 +361,7 @@ module Parser =
     /// which cannot be larger.
     let runPrefix (p: Parser<'t, 'a>) (input: 't[]) : Result<'a * int, ParseError> =
 #if FABLE_COMPILER_BEAM
-        run p (Beam.tokensOf (Array.toList input))
+        run p (Beam.tokensOfArray input)
 #else
         run p input
 #endif

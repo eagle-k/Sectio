@@ -12,7 +12,11 @@ type internal Outcome<'a> =
 /// If Logging is false, Log stays empty.
 /// Log is a ref because assignments to mutable record fields are lost on BEAM (Fable 5.28.0).
 type internal Run<'t> = {
+#if FABLE_COMPILER_BEAM
+    Input: Beam.Tokens<'t>
+#else
     Input: 't[]
+#endif
     Logging: bool
     Log: Log ref
 }
@@ -81,8 +85,13 @@ module Parser =
     /// Consumes any one token.
     let item<'t> : Parser<'t, 't> =
         Parser(fun run i ->
+#if FABLE_COMPILER_BEAM
+            if i < Beam.tokenCount run.Input then
+                Success(Beam.tokenAt run.Input i, i + 1)
+#else
             if i < run.Input.Length then
                 Success(run.Input[i], i + 1)
+#endif
             else
                 Recoverable)
 
@@ -305,6 +314,10 @@ module Parser =
 
     /// Parses from the beginning and returns the result with the next position. Input may be left over.
     let runPrefix (Parser p: Parser<'t, 'a>) (input: 't[]) : Result<'a * int, ParseError> =
+#if FABLE_COMPILER_BEAM
+        let input = Beam.tokensOf input
+#endif
+
         let start logging =
             let run = {
                 Input = input

@@ -14,6 +14,19 @@ module internal Beam =
 
     let stringOf (codePoints: int list) : string =
         Fable.Core.BeamInterop.emitErlExpr codePoints "unicode:characters_to_binary($0)"
+
+    /// The tokens of one input as an Erlang tuple. Fable represents an array as a list in the process dictionary,
+    /// where both the length and access by index take time proportional to the size of the input.
+    type Tokens<'t> = interface end
+
+    let tokensOf (input: 't[]) : Tokens<'t> =
+        Fable.Core.BeamInterop.emitErlExpr (Array.toList input) "erlang:list_to_tuple($0)"
+
+    let tokenCount (tokens: Tokens<'t>) : int =
+        Fable.Core.BeamInterop.emitErlExpr tokens "erlang:tuple_size($0)"
+
+    let tokenAt (tokens: Tokens<'t>) (i: int) : 't =
+        Fable.Core.BeamInterop.emitErlExpr (tokens, i) "erlang:element($1 + 1, $0)"
 #endif
 
 // ---- Unicode scalar values ----

@@ -313,6 +313,8 @@ module Parser =
     // ---- Running parsers ----
 
     /// Parses from the beginning and returns the result with the next position. Input may be left over.
+    /// On BEAM, an input of more than 16,777,215 tokens raises badarg, because it is converted to an Erlang tuple,
+    /// which cannot be larger.
     let runPrefix (Parser p: Parser<'t, 'a>) (input: 't[]) : Result<'a * int, ParseError> =
 #if FABLE_COMPILER_BEAM
         let input = Beam.tokensOf input
@@ -347,6 +349,7 @@ module Parser =
             | None, _ -> Error Unexplained
 
     /// Requires the whole input to be consumed.
+    /// On BEAM, the size of the input is limited as in runPrefix.
     let runAll (p: Parser<'t, 'a>) (input: 't[]) : Result<'a, ParseError> =
         runPrefix (bind p (fun a -> map (fun () -> a) eof)) input |> Result.map fst
 

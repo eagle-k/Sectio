@@ -18,7 +18,44 @@ defaults:
     shell: nix develop --command bash -euo pipefail {0}
 
 jobs:
+  # Decides which of the other jobs a pull request needs. The F# code and the Lean proofs never read each other's
+  # files. Everything runs when any other file has changed, and on main.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      fsharp: ${{ steps.changes.outputs.fsharp }}
+      proofs: ${{ steps.changes.outputs.proofs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A pull request is checked out as its merge into the base branch, so the first parent is the base.
+          fetch-depth: 2
+      - id: changes
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          # Without rename detection, a moved file is listed under both its old and its new path.
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          echo "$files"
+          fsharp=false
+          proofs=false
+          while IFS= read -r file; do
+            case "$file" in
+              src/* | tests/* | bench/*) fsharp=true ;;
+              proofs/*) proofs=true ;;
+              *) fsharp=true proofs=true ;;
+            esac
+          done <<<"$files"
+          echo "fsharp=$fsharp" >>"$GITHUB_OUTPUT"
+          echo "proofs=$proofs" >>"$GITHUB_OUTPUT"
+
+  # A job is skipped only if `changes` said "false". If `changes` failed or gave no answer, the job runs:
+  # without `!cancelled()`, it would be skipped, and a skipped job counts as passed.
   format:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.fsharp != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -30,6 +67,8 @@ jobs:
       - run: dotnet fantomas --check .
 
   test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.fsharp != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -45,6 +84,8 @@ jobs:
       - run: dotnet build -c Release bench/Sectio.Bench
 
   proofs:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.proofs != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

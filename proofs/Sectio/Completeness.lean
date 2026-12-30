@@ -450,8 +450,8 @@ theorem Returns.satisfy_recoverable {l : Label} {f : T → Bool} {i : Nat}
   | some t => simp [run, runWith, Term.satisfy, hw, h t hw, hj]
 
 /-- **Completeness of `many`.** Let `D` be the positions where the text after `many p` may start.
-It is enough that at every position from `i` on, `p` loses nothing that `many p` can continue to `D`,
-consumes input whenever it succeeds, and fails recoverably at the positions in `D`. -/
+It is enough that at every position from `i` on, `p` loses nothing that `many p` can continue
+to `D`, consumes input whenever it succeeds, and fails recoverably at the positions in `D`. -/
 theorem Lossless.many {p : Term T N A} {r : N (List A)} (hr : g _ r = .manyBody p (.rule r))
     {D : Nat → Prop} {i : Nat} (hi : i ≤ w.size)
     (hp : ∀ k, i ≤ k → k ≤ w.size →

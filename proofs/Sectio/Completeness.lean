@@ -240,12 +240,19 @@ theorem Lossless.returns_iff {t : Term T N A} {i j : Nat} {a : A} {C : Needed A}
   obtain ⟨log, o, ht, d⟩ := h.decides
   exact ⟨log, d _ _ hs hC ▸ ht⟩
 
-/-- `Spec` allows at most one needed result, so the grammar is unambiguous on this input. -/
+/-- **Uniqueness of the needed result.** `Spec` allows at most one result in `C`: one value and one
+stop position. There may be more results outside `C`. This is not unambiguity of the grammar, which
+is about derivations: the same result may be derived in several ways. -/
 theorem Lossless.unique {t : Term T N A} {i j k : Nat} {a b : A} {C : Needed A}
     (h : Lossless g w t i C) (ha : Spec g t w i a j) (hCa : C a j)
     (hb : Spec g t w i b k) (hCb : C b k) : a = b ∧ j = k := by
   obtain ⟨_, o, -, d⟩ := h.decides
   simpa using (d _ _ ha hCa).symm.trans (d _ _ hb hCb)
+
+/-- `pure a ⊕ pure a` derives its result in two ways, and still satisfies the condition. -/
+example (a : A) (i : Nat) (C : Needed A) : Lossless g w (.orElse (.pure a) (.pure a)) i C :=
+  .orElse (.pure ..) (fun _ _ _ _ _ _ h _ => h) (fun _ _ => .pure ..)
+    fun _ ⟨_, h⟩ => by simp [run, runWith] at h
 
 /-- The fewer results are needed, the weaker the condition. -/
 theorem Lossless.anti {t : Term T N A} {i : Nat} {C D : Needed A}

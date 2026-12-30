@@ -52,6 +52,14 @@ let tests =
             parsing "Text.number" (fun () -> Text.number) "1.5e-3" true
             parsing "Text.number out of range" (fun () -> Text.number) "1e999" false
             parsing "Text.string" (fun () -> Text.string "let") "lex" false
+            test (
+                "bytes",
+                fun _ ->
+                    let input = [| 1uy; 2uy |]
+                    let before = size ()
+                    repeat 10 (fun () -> Parser.runPrefix Parser.item input |> ignore)
+                    assertThat (size ()) (isEqualTo before)
+            )
             leavesNothing "Text.runAll, including the conversion" "" (fun _ ->
                 if Text.runAll Text.number "1.5" <> Ok 1.5 then
                     failwith "unexpected outcome")

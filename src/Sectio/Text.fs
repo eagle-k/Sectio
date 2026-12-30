@@ -2,6 +2,15 @@ namespace Sectio
 
 open Sectio.Operators
 
+/// Why Text.runAll or Text.runPrefix failed.
+[<RequireQualifiedAccess>]
+type TextError =
+    /// The string contains an unpaired surrogate or, on BEAM, invalid UTF-8, so nothing was parsed.
+    /// Like the positions in ParseError, position counts the scalar values before it.
+    | InvalidUnicode of position: int
+    /// The string is valid Unicode, but the parser failed.
+    | Syntax of ParseError
+
 /// Parsers of text, whose tokens are Scalar. All of them are built from the functions in Parser.
 /// Always written with the module name, because names like Text.string would hide functions of F#.
 [<RequireQualifiedAccess>]
@@ -22,9 +31,9 @@ module Text =
 #endif
 
     let private scalarsOf (s: string) : Scalar list =
-        match Scalar.tryListOfString s with
-        | Some scalars -> scalars
-        | None -> invalidArg (nameof s) "The string contains an unpaired surrogate."
+        match Scalar.listOfString s with
+        | Ok scalars -> scalars
+        | Error _ -> invalidArg (nameof s) "The string is not valid Unicode."
 
     /// Writes s between quotation marks, so that characters without a visible shape can be read in errors.
     let private quoted (mark: string) (s: string) : string =
@@ -64,7 +73,7 @@ module Text =
         Parser.satisfy label (fun scalar -> not (List.contains scalar excluded))
 
     /// Exactly s. If only a part of s is there, the error is still reported at the start: expected "let".
-    /// Raises ArgumentException if s contains an unpaired surrogate.
+    /// Raises ArgumentException if s is not valid Unicode.
     let string (s: string) : Parser<Scalar, string> =
         let label = quoted "\"" s
 
@@ -178,3 +187,18 @@ module Text =
                     skip
                     (Parser.orElse (Parser.map (fun _ -> false) (char '+')) (Parser.map (fun _ -> true) (char '-')))))
             p
+
+    // ---- Running parsers ----
+
+    /// Parses s from the beginning and returns the result with the next position. Input may be left over.
+    /// The position counts scalar values, so it is not always an index into s.
+    /// All of s must be valid Unicode, also the part that is left over.
+    /// On BEAM, the size of the input is limited as in Parser.runPrefix, but no array is left behind.
+    let runPrefix (p: Parser<Scalar, 'a>) (s: string) : Result<'a * int, TextError> =
+        match Scalar.listOfString s with
+        | Ok scalars -> Parser.runPrefixOfList p scalars |> Result.mapError TextError.Syntax
+        | Error position -> Error(TextError.InvalidUnicode position)
+
+    /// Like runPrefix, but requires the whole of s to be consumed.
+    let runAll (p: Parser<Scalar, 'a>) (s: string) : Result<'a, TextError> =
+        runPrefix (Parser.complete p) s |> Result.map fst

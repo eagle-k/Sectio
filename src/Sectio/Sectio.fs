@@ -8,9 +8,12 @@ module internal Beam =
     let erase (r: 'a ref) : unit =
         Fable.Core.BeamInterop.emitErlStatement r "erlang:erase($0)"
 
-    /// Like s.ToCharArray(), but without an array.
+    /// Like s.ToCharArray(), but without an array. If s is not valid UTF-8, the list ends with -1
+    /// in place of the first invalid byte and everything after it.
     let codePointsOf (s: string) : int list =
-        Fable.Core.BeamInterop.emitErlExpr s "unicode:characters_to_list($0)"
+        Fable.Core.BeamInterop.emitErlExpr
+            s
+            "(fun() -> case unicode:characters_to_list($0) of {_, Valid, _} -> Valid ++ [-1]; All -> All end end)()"
 
     let stringOf (codePoints: int list) : string =
         Fable.Core.BeamInterop.emitErlExpr codePoints "unicode:characters_to_binary($0)"
@@ -19,8 +22,8 @@ module internal Beam =
     /// where both the length and access by index take time proportional to the size of the input.
     type Tokens<'t> = interface end
 
-    let tokensOf (input: 't[]) : Tokens<'t> =
-        Fable.Core.BeamInterop.emitErlExpr (Array.toList input) "erlang:list_to_tuple($0)"
+    let tokensOf (input: 't list) : Tokens<'t> =
+        Fable.Core.BeamInterop.emitErlExpr input "erlang:list_to_tuple($0)"
 
     let tokenCount (tokens: Tokens<'t>) : int =
         Fable.Core.BeamInterop.emitErlExpr tokens "erlang:tuple_size($0)"
@@ -34,6 +37,7 @@ module internal Beam =
 module internal CodePoints =
     /// The code points of s. Depending on the target, a char is a UTF-16 code unit or a whole code point,
     /// so surrogate pairs are combined where they occur. An unpaired surrogate counts as a code point.
+    /// On BEAM, invalid UTF-8 becomes -1, as described at Beam.codePointsOf.
     let ofString (s: string) : int list =
         let rec loop acc units =
             match units with
@@ -82,25 +86,28 @@ module Scalar =
     let value (ScalarValue codePoint) : int = codePoint
 
     /// Like tryOfString, but returns a list, which unlike an array leaves nothing behind on BEAM.
-    let internal tryListOfString (s: string) : Scalar list option =
+    /// The error is the number of scalar values before the first one that is invalid.
+    let internal listOfString (s: string) : Result<Scalar list, int> =
         let rec loop acc codePoints =
             match codePoints with
-            | [] -> Some(List.rev acc)
+            | [] -> Ok(List.rev acc)
             | c :: rest ->
                 match tryCreate c with
                 | Some scalar -> loop (scalar :: acc) rest
-                | None -> None
+                | None -> Error(List.length acc)
 
         loop [] (CodePoints.ofString s)
 
-    /// The scalar values of s, or None if s contains an unpaired surrogate.
-    /// On BEAM, s must be valid UTF-8: invalid bytes raise an exception instead of returning None.
-    /// Also on BEAM, each returned array leaves one entry in the process dictionary of the calling process, because
+    /// The scalar values of s, or None if s contains an unpaired surrogate or, on BEAM, invalid UTF-8.
+    /// To parse a string, use Text.runAll or Text.runPrefix, which need no array.
+    /// On BEAM, each returned array leaves one entry in the process dictionary of the calling process, because
     /// Fable 5.28.0 keeps the contents of arrays there. Parsing itself leaves nothing.
     /// If a long-running process converts many strings, erase each array after use with erlang:erase,
     /// or convert and parse in short-lived processes.
     let tryOfString (s: string) : Scalar[] option =
-        tryListOfString s |> Option.map List.toArray
+        match listOfString s with
+        | Ok scalars -> Some(List.toArray scalars)
+        | Error _ -> None
 
     /// The string made of these scalar values.
     let toString (scalars: Scalar seq) : string =

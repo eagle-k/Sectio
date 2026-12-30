@@ -179,6 +179,21 @@ theorem Preserves.observable_iff {K : Observation A R} (h : Preserves g w t i K)
     (r : R) : (∃ a j, Finds g t w i a j ∧ K a j r) ↔ Observable g w t i K r :=
   ⟨fun ⟨a, j, hf, hr⟩ => ⟨a, j, hf.spec hi, hr⟩, h.complete r⟩
 
+/-- A choice loses nothing if `p` can reach whatever can be observed from `q`, or if `p` fails
+recoverably. Compare `Lossless.orElse_of_disjoint`. -/
+theorem Preserves.orElse_of_covered {p q : Term T N A} {K : Observation A R}
+    (hp : Preserves g w p i K) (hq : Preserves g w q i K)
+    (h : (∀ r, Observable g w q i K r → Observable g w p i K r) ∨
+      ∃ log, Returns g p w i (log, .recoverable)) : Preserves g w (.orElse p q) i K := by
+  refine .orElse hp (fun _ _ _ hs => ?_) (fun _ _ => hq) fun _ hc r hr => ?_
+  · rcases h with h | ⟨_, h⟩
+    · exact h
+    · simpa using hs.unique h
+  · rcases h with h | ⟨_, h⟩
+    · obtain ⟨_, _, ⟨_, hf⟩, -⟩ := hp.complete r (h r hr)
+      simpa using hc.unique hf
+    · simpa using hc.unique h
+
 /-! ## The four kinds of completeness -/
 
 /-- Observes the value and the position of a needed result. -/

@@ -3,6 +3,7 @@ import Sectio.Completeness
 import Sectio.CompletenessKinds
 import Sectio.Observation
 import Sectio.ObservationExact
+import Sectio.StringLiteral
 import Sectio.DepthLimit
 import Sectio.LogErasure
 import Sectio.CommitErasure

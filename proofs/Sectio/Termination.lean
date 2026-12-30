@@ -275,7 +275,7 @@ theorem returns_everywhere_iff :
 
 `Stays` still depends on the input. The following condition does not. It covers all terms, including
 `>>=`: whatever value `p` may return without consuming input, the calls of `k` count.
-`AppTerm.LeftCalls` in `Sectio.LL1` is the special case for terms without `>>=`. -/
+For terms without `>>=`, it implies `AppTerm.LeftCalls` in `Sectio.LL1`, which ignores the values. -/
 
 /-- `t` may return `a` without consuming input, given what the rules may return in this way.
 The tokens are not looked at, so this may contain too much. -/

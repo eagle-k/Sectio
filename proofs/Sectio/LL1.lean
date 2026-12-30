@@ -372,8 +372,10 @@ theorem Returns.recoverable_of_not_starts (hτ : τ.Covers g) {p : AppTerm T N A
 
 /-! ## Termination
 
-`Nullable` and `LeftCalls` agree with those for terms with `>>=` in `Sectio.Termination`, where the
-values are taken into account. So for termination, no condition on choices is needed. -/
+`Term.Nullable` and `Term.LeftCalls` in `Sectio.Termination` cover terms with `>>=`, and take the
+values into account. They imply `Nullable` and `LeftCalls` here, which is enough for termination
+without any condition on choices. The converse fails in general: if the table calls a rule nullable
+whose result type is empty, there is no value that the rule could return. -/
 
 theorem AppTerm.nullable_of_toTerm {p : AppTerm T N A} {a : A}
     (h : p.toTerm.Nullable (fun r _ => τ.nullable r) a) : p.Nullable τ := by

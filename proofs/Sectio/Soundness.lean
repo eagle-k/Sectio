@@ -507,6 +507,79 @@ theorem Returns.bounds {g : Grammar T N} {t : Term T N A} {w : Array T} {i j : N
     {a : A} (hi : i ≤ w.size) (h : Returns g t w i (log, .success a j)) : i ≤ j ∧ j ≤ w.size :=
   (soundness hi h).bounds
 
+/-- The join of two logs has the position of one of them. -/
+theorem Log.join_position {x y : Log} {k : Nat} {X : Labels} (h : x.join y = some (k, X)) :
+    (∃ X', x = some (k, X')) ∨ ∃ X', y = some (k, X') := by
+  rcases x with _ | ⟨k₁, X₁⟩ <;> rcases y with _ | ⟨k₂, X₂⟩ <;> grind [Log.join]
+
+/-- If the logs of the rule names stay between the start position and the end of the input,
+then so do the logs of every term. -/
+theorem run_log_bounds {g : Grammar T N} {n : Nat}
+    (hg : ∀ A (r : N A) w i k X o, i ≤ w.size →
+      runRules g n A r w i = some (some (k, X), o) → i ≤ k ∧ k ≤ w.size)
+    {t : Term T N A} {w : Array T} {i k : Nat} {X : Labels} {o : Outcome A}
+    (hi : i ≤ w.size) (h : run g n t w i = some (some (k, X), o)) : i ≤ k ∧ k ≤ w.size := by
+  induction t generalizing i k X with
+  | pure b => simp [run, runWith] at h
+  | empty => simp [run, runWith] at h
+  | abort => simp [run, runWith] at h
+  | expected l =>
+    simp only [run, runWith, Option.some.injEq, Prod.mk.injEq] at h
+    exact h.1.1 ▸ ⟨Nat.le_refl i, hi⟩
+  | item => simp only [run, runWith] at h; split at h <;> simp at h
+  | position => simp [run, runWith] at h
+  | bind p q ihp ihq =>
+    simp only [run, runWith] at h
+    split at h
+    · simp at h
+    · next log b m hp =>
+      -- `q` starts at `m`, where `p` stopped, so its log is not before `i` either.
+      have ⟨him, hm⟩ := Returns.bounds hi ⟨n, hp⟩
+      obtain ⟨⟨log', o'⟩, hq, heq⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨hlog, -⟩ := Prod.mk.inj heq
+      rcases Log.join_position hlog with ⟨_, rfl⟩ | ⟨_, rfl⟩
+      · exact ihp hi hp
+      · have ⟨hmk, hk⟩ := ihq b hm hq
+        exact ⟨Nat.le_trans him hmk, hk⟩
+    · next hp =>
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+      exact ihp hi hp
+    · next hp =>
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+      exact ihp hi hp
+  | orElse p q ihp ihq =>
+    simp only [run, runWith] at h
+    split at h
+    · next hp =>
+      obtain ⟨⟨log', o'⟩, hq, heq⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨hlog, -⟩ := Prod.mk.inj heq
+      rcases Log.join_position hlog with ⟨_, rfl⟩ | ⟨_, rfl⟩
+      · exact ihp hi hp
+      · exact ihq hi hq
+    · exact ihp hi h
+  | quiet p ih =>
+    obtain ⟨_, _, heq⟩ := Option.map_eq_some_iff.mp h
+    simp at heq
+  | label l p ih =>
+    obtain ⟨⟨_ | ⟨k', X'⟩, o'⟩, hp, heq⟩ := Option.map_eq_some_iff.mp h
+    · simp at heq
+    · -- `label` changes the labels, but not the position.
+      simp only [Prod.mk.injEq, Option.some.injEq] at heq
+      exact heq.1.1 ▸ ih hi hp
+  | rule r => exact hg _ r _ _ _ _ _ hi h
+
+/-- **Bounds of logs.** Whether the parser succeeds or fails, the position of its log
+is inside the input and not before the start. So errors never point outside the input. -/
+theorem Returns.log_bounds {g : Grammar T N} {t : Term T N A} {w : Array T} {i k : Nat}
+    {X : Labels} {o : Outcome A} (hi : i ≤ w.size) (h : Returns g t w i (some (k, X), o)) :
+    i ≤ k ∧ k ≤ w.size := by
+  obtain ⟨n, h⟩ := h
+  refine run_log_bounds ?_ hi h
+  clear h hi
+  induction n with
+  | zero => intro _ _ _ _ _ _ _ _ h; simp [runRules] at h
+  | succ n ih => intro _ _ _ _ _ _ _ hi h; exact run_log_bounds ih hi h
+
 /-- For terms without rule names. -/
 inductive NoRule : Type → Type
 

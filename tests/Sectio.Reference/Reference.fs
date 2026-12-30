@@ -143,6 +143,28 @@ let some p =
 
 let skipMany p = map ignore (many p)
 
+/// Zero or more repetitions of p until finish succeeds, implemented as a loop but equivalent to the recursive definition
+///   manyTill p finish =
+///       orElse (bind finish (fun _ -> succeed []))
+///              (bind p (fun x -> map (fun xs -> x :: xs) (manyTill p finish)))
+/// It raises EmptyRepetition where the semantics is divergence, as many does.
+let manyTill (p: P<'t, 'a>) (finish: P<'t, 'e>) : P<'t, 'a list> =
+    fun w start ->
+        let rec loop acc log i =
+            match finish w i with
+            | log', Success(_, j) -> join log log', Success(List.rev acc, j)
+            | log', Committed -> join log log', Committed
+            | log', Recoverable ->
+                let log = join log log'
+
+                match p w i with
+                | _, Success(_, j) when j = i -> raise (EmptyRepetition i)
+                | log', Success(a, j) -> loop (a :: acc) (join log log') j
+                | log', Recoverable -> join log log', Recoverable
+                | log', Committed -> join log log', Committed
+
+        loop [] None start
+
 /// Exactly n repetitions of p, for n >= 0. p may succeed without consuming input.
 let rec count n (p: P<'t, 'a>) : P<'t, 'a list> =
     if n = 0 then

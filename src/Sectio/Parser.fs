@@ -233,6 +233,24 @@ module Parser =
 
             loop start)
 
+    /// Zero or more repetitions of p, until finish succeeds. finish is tried before each repetition. It is consumed,
+    /// and its result is discarded. Unlike in many, a recoverable failure of p makes the whole parser fail.
+    /// Raises EmptyRepetition if p succeeds without consuming input, because the repetition would never end.
+    let manyTill (Parser p: Parser<'t, 'a>) (Parser finish: Parser<'t, 'e>) : Parser<'t, 'a list> =
+        Parser(fun run start ->
+            let rec loop acc i =
+                match finish run i with
+                | Success(_, j) -> Success(List.rev acc, j)
+                | Committed -> Committed
+                | Recoverable ->
+                    match p run i with
+                    | Success(_, j) when j = i -> raise (EmptyRepetition i)
+                    | Success(a, j) -> loop (a :: acc) j
+                    | Recoverable -> Recoverable
+                    | Committed -> Committed
+
+            loop [] start)
+
     /// Exactly n repetitions of p. Same as succeed [] if n is 0. Any failure of p makes the whole parser fail in the
     /// same way. Unlike in many, p may succeed without consuming input, because the number of repetitions is finite.
     /// Raises ArgumentException if n is negative. If n is computed from the input, check it first, because the

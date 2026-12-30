@@ -94,6 +94,58 @@ let tests =
                 (failsAt 0 [ "a"; "b" ])
             returns "option returns the default" (Parser.option 9 digit) "a" (Ok(9, 0))
             returns "skipMany consumes every repetition" (Parser.skipMany digit) "123a" (Ok((), 3))
+            returns
+                "manyTill collects in order and consumes the end"
+                (Parser.manyTill digit (char ';'))
+                "12;3"
+                (Ok([ 1; 2 ], 3))
+            returns
+                "manyTill does not run the parser if the end comes first"
+                (Parser.manyTill Parser.abort<char, int> (char ';'))
+                ";"
+                (Ok([], 1))
+            returns
+                "manyTill stops at the first end, even if the parser accepts it too"
+                (Parser.manyTill Parser.item (char ';'))
+                "a;b;"
+                (Ok([ 'a' ], 2))
+            returns
+                "manyTill accepts an end that consumes nothing"
+                (Parser.manyTill digit Parser.eof)
+                "12"
+                (Ok([ 1; 2 ], 2))
+            returns
+                "manyTill reports both the end and the parser"
+                (Parser.manyTill digit (char ';'))
+                "1a"
+                (failsAt 1 [ ";"; "digit" ])
+            returns
+                "manyTill fails recoverably if the parser does"
+                (Parser.option [] (Parser.manyTill digit (char ';')))
+                "12a"
+                (Ok([], 0))
+            returns
+                "manyTill fails with a committed failure if the parser does"
+                (Parser.option [] (Parser.manyTill (Parser.must digit) (char ';')))
+                "1a"
+                (failsAt 1 [ ";"; "digit" ])
+            returns
+                "manyTill fails with a committed failure if the end does"
+                (Parser.option [] (Parser.manyTill digit (char ';' >>. Parser.must (char '!'))))
+                "1;2"
+                (failsAt 2 [ "!" ])
+            test (
+                "manyTill does not overflow the stack on long input",
+                fun _ ->
+                    let n = 100_000
+                    let input = Array.init (n + 1) (fun i -> if i < n then '1' else ';')
+
+                    match Parser.runPrefix (Parser.manyTill digit (char ';')) input with
+                    | Ok(xs, position) ->
+                        assertThat (List.length xs) (isEqualTo n)
+                        assertThat position (isEqualTo (n + 1))
+                    | Error _ -> failwith "manyTill failed"
+            )
             returns "count collects in order and stops after n" (Parser.count 2 digit) "123" (Ok([ 1; 2 ], 2))
             returns "count 0 does not run the parser" (Parser.count 0 Parser.abort<char, int>) "1" (Ok([], 0))
             returns "count fails if there are too few" (Parser.count 3 digit) "12a" (failsAt 2 [ "digit" ])

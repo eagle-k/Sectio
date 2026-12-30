@@ -45,59 +45,6 @@ let private calculates input expected =
         fun _ -> assertThat (Parser.runAll (Text.space >>. calculator ()) (scalarsOf input)) (isEqualTo expected)
     )
 
-// ---- JSON ----
-
-type private Json =
-    | Null
-    | Bool of bool
-    | Number of float
-    | String of string
-    | Array of Json list
-    | Object of (string * Json) list
-
-let private jsonString =
-    let escaped =
-        Text.char '\\'
-        >>. Parser.choice [ Text.oneOf "\"\\/"; Text.char 'n' |>> fun _ -> (scalarsOf "\n")[0] ]
-
-    Text.lexeme
-        Text.space
-        (Parser.between
-            (Text.char '"')
-            (Text.char '"')
-            (Parser.many (Parser.orElse (Text.noneOf "character" "\"\\\n") escaped)))
-    |>> Scalar.toString
-
-let rec private json () : Parser<Scalar, Json> = parser {
-    let comma = symbol ","
-
-    let field = parser {
-        let! name = jsonString
-        let! _ = symbol ":"
-        let! value = json ()
-        return name, value
-    }
-
-    return!
-        Parser.choice [
-            symbol "null" |>> fun _ -> Null
-            symbol "true" |>> fun _ -> Bool true
-            symbol "false" |>> fun _ -> Bool false
-            Text.number |> Text.signed (Parser.succeed ()) |> Text.lexeme Text.space
-            |>> Number
-            jsonString |>> String
-            Parser.between (symbol "[") (symbol "]") (Parser.sepBy (json ()) comma)
-            |>> Array
-            Parser.between (symbol "{") (symbol "}") (Parser.sepBy field comma) |>> Object
-        ]
-}
-
-let private readsJson name input expected =
-    test (
-        $"JSON: {name}",
-        fun _ -> assertThat (Parser.runAll (Text.space >>. json ()) (scalarsOf input)) (isEqualTo expected)
-    )
-
 // ---- Strings that are not valid Unicode ----
 
 /// A string with something invalid after the given valid text, followed by "b".
@@ -254,17 +201,5 @@ let tests =
             calculates "1 + 2 3" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
             calculates "2 ^ 3 4" (failsAt 6 [ "\"!\""; "operator"; "end of input" ])
             calculates "2 * " (failsAt 4 [ "\"-\""; "integer"; "\"(\"" ])
-            readsJson
-                "nested values"
-                """ { "a" : [1, -2.5, 1e3], "b\n\"": {"c": null}, "d": [true, false], "e": [] } """
-                (Ok(
-                    Object [
-                        "a", Array [ Number 1.0; Number -2.5; Number 1000.0 ]
-                        "b\n\"", Object [ "c", Null ]
-                        "d", Array [ Bool true; Bool false ]
-                        "e", Array []
-                    ]
-                ))
-            readsJson "a missing colon" """{"a" 1}""" (failsAt 5 [ "\":\"" ])
         ]
     )

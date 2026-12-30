@@ -53,6 +53,7 @@ type Grammar =
     | KeepLeft of Grammar * Grammar
     | KeepRight of Grammar * Grammar
     | Between of Grammar * Grammar * Grammar
+    | WithSpan of Grammar
     | Choice of Grammar list
     | SepBy of Grammar * Grammar
     | SepBy1 of Grammar * Grammar
@@ -71,6 +72,9 @@ let rec private chooses value =
     | Maybe(Some v)
     | Many(v :: _)
     | Pair(v, _) -> chooses v
+
+let private spanned (value, start, finish) =
+    Pair(value, Pair(Number start, Number finish))
 
 /// What an operator does with its operands. Keeps everything, so that the result shows the associativity.
 let private operator op a b = Pair(op, Pair(a, b))
@@ -107,6 +111,7 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | KeepLeft(p, q) -> Reference.keepLeft (build p) (build q)
         | KeepRight(p, q) -> Reference.keepRight (build p) (build q)
         | Between(p, q, r) -> Reference.between (build p) (build q) (build r)
+        | WithSpan p -> Reference.map spanned (Reference.withSpan (build p))
         | Choice ps -> Reference.choice (List.map build ps)
         | SepBy(p, q) -> Reference.map Many (Reference.sepBy (build p) (build q))
         | SepBy1(p, q) -> Reference.map Many (Reference.sepBy1 (build p) (build q))
@@ -159,6 +164,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | KeepLeft(p, q) -> Parser.keepLeft (build p) (build q)
         | KeepRight(p, q) -> Parser.keepRight (build p) (build q)
         | Between(p, q, r) -> Parser.between (build p) (build q) (build r)
+        | WithSpan p -> Parser.map spanned (Parser.withSpan (build p))
         | Choice ps -> Parser.choice (List.map build ps)
         | SepBy(p, q) -> Parser.map Many (Parser.sepBy (build p) (build q))
         | SepBy1(p, q) -> Parser.map Many (Parser.sepBy1 (build p) (build q))
@@ -227,6 +233,7 @@ let private wrap p = [
     RepeatSome p
     SkipMany p
     Option p
+    WithSpan p
 ]
 
 /// Every way to combine a few leaves. Unlike the properties, these also run on BEAM.

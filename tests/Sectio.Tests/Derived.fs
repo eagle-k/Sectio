@@ -113,16 +113,22 @@ let tests =
             returns "position is 0 at the beginning" Parser.position "1" (Ok(0, 0))
             returns "position also succeeds at the end of the input" (digit >>. Parser.position) "1" (Ok(1, 1))
             returns
-                "position gives the range of a parser"
-                (char ' '
-                 >>. parser {
-                     let! start = Parser.position
-                     let! digits = Parser.some digit
-                     let! finish = Parser.position
-                     return digits, start, finish
-                 })
+                "withSpan gives the range that was consumed"
+                (char ' ' >>. Parser.withSpan (Parser.some digit))
                 " 12;"
                 (Ok(([ 1; 2 ], 1, 3), 3))
+            returns
+                "withSpan gives an empty range if nothing was consumed"
+                (digit >>. Parser.withSpan (Parser.many digit))
+                "1;"
+                (Ok(([], 1, 1), 1))
+            returns
+                "the range of an operation is made from those of its operands"
+                (Parser.chainl1
+                    (Parser.withSpan digit)
+                    (char '-' |>> fun _ (a, start, _) (b, _, finish) -> a - b, start, finish))
+                "9-3-2"
+                (Ok((4, 0, 5), 5))
             returns
                 "position adds nothing to the error"
                 (Parser.orElse (char 'a') (Parser.position >>. char 'b'))

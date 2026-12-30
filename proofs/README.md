@@ -115,6 +115,9 @@ result can lead to in the end, so that results with the same consequences count 
 | `resultComplete_iff_context` | `p` is complete for all results iff `p >>= k` recognizes for every `k` that recognizes by itself | Exact | [CompletenessKinds](Sectio/CompletenessKinds.lean) |
 | `Preserves.observable_iff` | If no choice loses anything observable, parser and relation allow the same observations | Sufficient | [Observation](Sectio/Observation.lean) |
 | `retains_iff` | `Retains` holds iff the parser returns and is complete for the observation | Exact | [ObservationExact](Sectio/ObservationExact.lean) |
+| `string_preserves` | Example: a string literal read in chunks, `'"' (raw+ \| escape)* '"'`, satisfies `Preserves` for whatever can be observed from the decoded string and the stop position, on every input | Example | [StringLiteral](Sectio/StringLiteral.lean) |
+| `decoded_iff` | So the parser that decodes the chunks agrees with the relation | Example | [StringLiteral](Sectio/StringLiteral.lean) |
+| `chunks_not_complete`, `decoded_not_lossless`, `decoded_not_orderedLL1` | It is not complete for the chunks themselves. `Lossless` and `OrderedLL1` fail, also if the chunks are decoded | Counterexample | [StringLiteral](Sectio/StringLiteral.lean) |
 | `Lossless.manyTill` | When `manyTill` loses nothing | Sufficient | [ManyTill](Sectio/ManyTill.lean) |
 
 The conditions of completeness, from strong to weak:
@@ -125,6 +128,10 @@ The conditions of completeness, from strong to weak:
 
 None of these can be reversed: see `orderedLL1_not_necessary`, `preserves_not_lossless` and
 `preserves_not_necessary`.
+
+String literals show that the step from `Lossless` to `Preserves` matters for an ordinary grammar.
+`raw+` may stop early according to the relation, so "abc" can be split into chunks in four ways, and
+the parser finds only one of them. All four decode to the same string.
 
 ### Loops and repetition
 
@@ -264,10 +271,11 @@ rather than making completeness easier to decide.
 
 **Usefulness**
 
-- Find a practical grammar that `OrderedLL1` rejects, but that is complete for what is observed. The
-  examples so far are small terms made for the purpose, such as `(pure 0 ⊕ pure 1) >>= fun _ => pure 5`.
 - Find a condition on the grammar alone that implies `Preserves` or `Retains`, as `OrderedLL1` does for
-  `Lossless`.
+  `Lossless`. It should accept string literals read in chunks, for which `Preserves` is now proved by
+  hand (`string_preserves`).
+- Find a practical grammar that needs `Retains`, because `Preserves` fails. The only example so far is a
+  small term made for the purpose (`preserves_not_necessary`).
 
 **Decidability**
 

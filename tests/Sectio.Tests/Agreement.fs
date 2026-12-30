@@ -51,6 +51,7 @@ type Grammar =
     | Repeat of Grammar
     | RepeatSome of Grammar
     | SkipMany of Grammar
+    | Count of int * Grammar
     | Option of Grammar
     | Map2 of Grammar * Grammar
     | KeepLeft of Grammar * Grammar
@@ -113,6 +114,7 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | Repeat p -> Reference.map Many (Reference.many (build p))
         | RepeatSome p -> Reference.map Many (Reference.some (build p))
         | SkipMany p -> Reference.map (fun () -> Unit) (Reference.skipMany (build p))
+        | Count(n, p) -> Reference.map Many (Reference.count n (build p))
         | Option p -> Reference.option Unit (build p)
         | Map2(p, q) -> Reference.map2 (fun a b -> Pair(a, b)) (build p) (build q)
         | KeepLeft(p, q) -> Reference.keepLeft (build p) (build q)
@@ -170,6 +172,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | Repeat p -> Parser.map Many (Parser.many (build p))
         | RepeatSome p -> Parser.map Many (Parser.some (build p))
         | SkipMany p -> Parser.map (fun () -> Unit) (Parser.skipMany (build p))
+        | Count(n, p) -> Parser.map Many (Parser.count n (build p))
         | Option p -> Parser.option Unit (build p)
         | Map2(p, q) -> Parser.map2 (fun a b -> Pair(a, b)) (build p) (build q)
         | KeepLeft(p, q) -> Parser.keepLeft (build p) (build q)
@@ -243,6 +246,8 @@ let private wrap p = [
     Repeat p
     RepeatSome p
     SkipMany p
+    Count(0, p)
+    Count(2, p)
     Option p
     WithSpan p
 ]

@@ -238,6 +238,16 @@ let tests =
                 ]
             )
             testList (
+                "count",
+                [
+                    law1 "0 is succeed []" (fun p -> same (count 0 p) (succeed []))
+                    law1 "1 is map" (fun p -> same (count 1 p) (map List.singleton p))
+                    law1 "a sum of counts is a sequence" (fun p ->
+                        same (count 3 p) (map2 (@) (count 1 p) (count 2 p))
+                        && same (count 3 p) (map2 (@) (count 2 p) (count 1 p)))
+                ]
+            )
+            testList (
                 "chainl1 and chainr1",
                 [
                     law2 "agree with their recursive definitions" (fun p op ->

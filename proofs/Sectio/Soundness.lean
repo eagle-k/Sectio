@@ -638,7 +638,7 @@ Soundness needs no extra proof for these, because they are ordinary terms. -/
 
 namespace Term
 
-variable {T : Type} {N : Type → Type} {A : Type}
+variable {T : Type} {N : Type → Type} {A B : Type}
 
 def must (p : Term T N A) : Term T N A := .orElse p .abort
 
@@ -665,6 +665,18 @@ def someOf (p : Term T N A) (many : Term T N (List A)) : Term T N (List A) :=
 and assign `manyBody p (.rule r)` to that name `r`. -/
 def manyBody (p : Term T N A) (many : Term T N (List A)) : Term T N (List A) :=
   .orElse (someOf p many) (.pure [])
+
+/-- Exactly `n` repetitions of `p`. This needs no rule name, because `n` is fixed. -/
+def count (n : Nat) (p : Term T N A) : Term T N (List A) :=
+  match n with
+  | 0 => .pure []
+  | n + 1 => someOf p (count n p)
+
+/-- The body of `manyTill p finish`: repeats `p` until `finish` succeeds. To use it in a grammar,
+add a rule name `r`, assign `manyTillBody p finish (.rule r)` to it, and use `.rule r`. -/
+def manyTillBody (p : Term T N A) (finish : Term T N B) (manyTill : Term T N (List A)) :
+    Term T N (List A) :=
+  .orElse (.bind finish fun _ => .pure []) (someOf p manyTill)
 
 end Term
 

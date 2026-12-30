@@ -13,6 +13,7 @@ open Sectio
 type Value =
     | Unit
     | Char of char
+    | Number of int
     | Maybe of Value option
     | Many of Value list
     | Pair of Value * Value
@@ -30,6 +31,7 @@ type Grammar =
     | Abort
     | Expected of string
     | Item
+    | Position
     | Satisfy of char
     | Eof
     /// Consumes one token, then runs the whole grammar again. Consuming first rules out left recursion.
@@ -65,6 +67,7 @@ let rec private chooses value =
     | Maybe None
     | Many [] -> false
     | Char c -> c = 'a'
+    | Number n -> n = 1
     | Maybe(Some v)
     | Many(v :: _)
     | Pair(v, _) -> chooses v
@@ -80,6 +83,7 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
         | Abort -> Reference.abort
         | Expected l -> Reference.expected l
         | Item -> Reference.map Char Reference.item
+        | Position -> Reference.map Number Reference.position
         | Satisfy c -> Reference.map Char (Reference.satisfy (string c) ((=) c))
         | Eof -> Reference.map (fun () -> Unit) Reference.eof
         | Recurse ->
@@ -131,6 +135,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
         | Abort -> Parser.abort
         | Expected l -> Parser.expected l
         | Item -> Parser.map Char Parser.item
+        | Position -> Parser.map Number Parser.position
         | Satisfy c -> Parser.map Char (Parser.satisfy (string c) ((=) c))
         | Eof -> Parser.map (fun () -> Unit) Parser.eof
         | Recurse ->
@@ -199,7 +204,17 @@ let agree (grammar: Grammar) (input: string) : bool =
 
 // ---- Tests ----
 
-let private leaves = [ Succeed; Empty; Abort; Expected "x"; Item; Satisfy 'a'; Eof; Recurse ]
+let private leaves = [
+    Succeed
+    Empty
+    Abort
+    Expected "x"
+    Item
+    Position
+    Satisfy 'a'
+    Eof
+    Recurse
+]
 
 let private wrap p = [
     Quiet p

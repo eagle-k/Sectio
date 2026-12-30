@@ -27,6 +27,7 @@ def judgeWith (ρ : ∀ A, N A → Judge T A) {A : Type} (t : Term T N A) : Judg
       match w[i]? with
       | some a => some (.success a (i + 1))
       | none => some .recoverable
+    | .position => some (.success i i)
     | .bind p k =>
       match judgeWith ρ p w i with
       | none => none
@@ -61,6 +62,7 @@ theorem judgeWith_eq {ρ : ∀ A, N A → Parser T A} {π : ∀ A, N A → Judge
   | abort => rfl
   | expected l => rfl
   | item => simp only [judgeWith, runWith]; cases w[i]? <;> rfl
+  | position => rfl
   | bind p k ihp ihk =>
     simp only [judgeWith, runWith, ihp]
     rcases runWith ρ p w i with _ | ⟨log, _ | _ | _⟩ <;> simp [ihk, Function.comp_def]

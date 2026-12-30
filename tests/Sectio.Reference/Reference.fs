@@ -46,6 +46,9 @@ let item<'t> : P<'t, 't> =
         else
             None, Recoverable
 
+/// Returns the current position without consuming input.
+let position<'t> : P<'t, int> = fun _ i -> None, Success(i, i)
+
 let bind (p: P<'t, 'a>) (k: 'a -> P<'t, 'b>) : P<'t, 'b> =
     fun w i ->
         match p w i with

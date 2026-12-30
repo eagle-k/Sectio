@@ -23,6 +23,7 @@ def Term.uncommit {A : Type} : Term T N A → Term T N A
   | .abort => .empty
   | .expected l => .expected l
   | .item => .item
+  | .position => .position
   | .bind p k => .bind p.uncommit fun a => (k a).uncommit
   | .orElse p q => .orElse p.uncommit q.uncommit
   | .quiet p => .quiet p.uncommit
@@ -47,6 +48,7 @@ theorem runWith_uncommit {ρ π : ∀ A, N A → Parser T A}
     exact absurd h.2.symm ho
   | expected l => exact h
   | item => exact h
+  | position => exact h
   | bind p k ihp ihk =>
     simp only [runWith, Term.uncommit] at h ⊢
     split at h
@@ -114,6 +116,7 @@ theorem runWith_uncommit_ne_committed {ρ : ∀ A, N A → Parser T A}
   | abort => simp [runWith, Term.uncommit] at h
   | expected l => simp [runWith, Term.uncommit] at h
   | item => simp only [runWith, Term.uncommit] at h; split at h <;> simp at h
+  | position => simp [runWith, Term.uncommit] at h
   | bind p k ihp ihk =>
     simp only [runWith, Term.uncommit] at h
     split at h

@@ -95,6 +95,9 @@ module Parser =
             else
                 Recoverable)
 
+    /// Returns the current position, the number of tokens before it, without consuming input.
+    let position<'t> : Parser<'t, int> = Parser(fun _ i -> Success(i, i))
+
     /// Runs p, then the parser that k returns for its result.
     let bind (Parser p: Parser<'t, 'a>) (k: 'a -> Parser<'t, 'b>) : Parser<'t, 'b> =
         Parser(fun run i ->

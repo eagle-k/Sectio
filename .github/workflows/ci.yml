@@ -116,13 +116,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      # Lean only warns about `sorry`, so turn warnings into failures.
-      - run: lake build --wfail
-        working-directory: proofs
       # Ubuntu's AppArmor policy stops the sandbox of `lake check` from creating user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         shell: bash
-      # Replay every proof in the kernel and allow only the standard axioms:
-      # `propext`, `Classical.choice` and `Quot.sound`.
-      - run: lake check
-        working-directory: proofs
+      - run: proofs/check.sh

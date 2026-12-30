@@ -294,6 +294,47 @@ theorem opaque_must (l : Label) (p : Term T N A) :
   simp only [«opaque», must, runWith]
   cases_run runWith ρ p w i <;> simp
 
+/-! ## `count` -/
+
+theorem count_congr (n : Nat) {p q : Term T N A} (h : p ≃ q) : count n p ≃ count n q := by
+  induction n with
+  | zero => exact .refl _
+  | succ n ih => exact .bind h fun _ => .bind ih fun _ => .refl _
+
+theorem count_zero (p : Term T N A) : count 0 p ≃ .pure [] := .refl _
+
+theorem count_one (p : Term T N A) : count 1 p ≃ .bind p fun x => .pure [x] :=
+  .bind (.refl p) fun _ => pure_bind _ _
+
+/-- The laws of sequencing are enough to split the repetitions into two groups. -/
+theorem count_add (m n : Nat) (p : Term T N A) :
+    count (m + n) p ≃ .bind (count m p) fun xs => .bind (count n p) fun ys => .pure (xs ++ ys) := by
+  induction m with
+  | zero => rw [Nat.zero_add]; exact .symm ((pure_bind _ _).trans (bind_pure _))
+  | succ m ih =>
+    rw [Nat.succ_add]
+    refine .trans (.bind (.refl p) fun x => ?_) (.symm (bind_assoc _ _ _))
+    refine .trans (.bind ih fun _ => .refl _) (.trans (bind_assoc _ _ _) (.symm ?_))
+    refine .trans (bind_assoc _ _ _) (.bind (.refl _) fun xs => ?_)
+    refine .trans (pure_bind _ _) (.symm ?_)
+    exact .trans (bind_assoc _ _ _) (.bind (.refl _) fun ys => pure_bind _ _)
+
+theorem must_count (n : Nat) (p : Term T N A) : must (count n p) ≃ count n (must p) := by
+  induction n with
+  | zero => exact pure_orElse _ _
+  | succ n ih =>
+    refine .trans (must_bind _ _) (.bind (.refl _) fun x => ?_)
+    exact .trans (must_bind _ _) (.bind ih fun _ => pure_orElse _ _)
+
+theorem quiet_count (n : Nat) (p : Term T N A) : .quiet (count n p) ≃ count n (.quiet p) := by
+  have quiet_pure {B : Type} (b : B) : .quiet (.pure b) ≃ (.pure b : Term T N B) :=
+    .of_run fun _ _ _ => rfl
+  induction n with
+  | zero => exact quiet_pure _
+  | succ n ih =>
+    refine .trans (quiet_bind _ _) (.bind (.refl _) fun x => ?_)
+    exact .trans (quiet_bind _ _) (.bind ih fun _ => quiet_pure _)
+
 /-! ## Equations that fail -/
 
 /-- Choice is not commutative: the left side wins. -/

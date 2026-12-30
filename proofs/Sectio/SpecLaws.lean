@@ -180,6 +180,37 @@ theorem opaque_must (l : Label) (p : Term T N A) :
     «opaque» l (must p) ≃ᵣ must («opaque» l p) :=
   (opaque_eq l _).trans ((must_eq p).trans (.symm ((must_eq _).trans (opaque_eq l p))))
 
+/-! ## `count` -/
+
+theorem count_congr (n : Nat) {p q : Term T N A} (h : p ≃ᵣ q) : count n p ≃ᵣ count n q := by
+  induction n with
+  | zero => exact .refl _
+  | succ n ih => exact .bind h fun _ => .bind ih fun _ => .refl _
+
+theorem count_zero (p : Term T N A) : count 0 p ≃ᵣ .pure [] := .refl _
+
+theorem count_one (p : Term T N A) : count 1 p ≃ᵣ .bind p fun x => .pure [x] :=
+  .bind (.refl p) fun _ => pure_bind _ _
+
+theorem count_add (m n : Nat) (p : Term T N A) :
+    count (m + n) p ≃ᵣ
+      .bind (count m p) fun xs => .bind (count n p) fun ys => .pure (xs ++ ys) := by
+  induction m with
+  | zero => rw [Nat.zero_add]; exact .symm ((pure_bind _ _).trans (bind_pure _))
+  | succ m ih =>
+    rw [Nat.succ_add]
+    refine .trans (.bind (.refl p) fun x => ?_) (.symm (bind_assoc _ _ _))
+    refine .trans (.bind ih fun _ => .refl _) (.trans (bind_assoc _ _ _) (.symm ?_))
+    refine .trans (bind_assoc _ _ _) (.bind (.refl _) fun xs => ?_)
+    refine .trans (pure_bind _ _) (.symm ?_)
+    exact .trans (bind_assoc _ _ _) (.bind (.refl _) fun ys => pure_bind _ _)
+
+theorem must_count (n : Nat) (p : Term T N A) : must (count n p) ≃ᵣ count n (must p) :=
+  (must_eq _).trans (.symm (count_congr n (must_eq p)))
+
+theorem quiet_count (n : Nat) (p : Term T N A) : .quiet (count n p) ≃ᵣ count n (.quiet p) :=
+  (quiet_eq _).trans (.symm (count_congr n (quiet_eq p)))
+
 /-! ## Equations that hold only for relations
 
 The parser fails these: see `Laws.not_orElse_comm`, `Laws.not_bind_empty`

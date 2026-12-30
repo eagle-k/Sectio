@@ -143,6 +143,13 @@ let some p =
 
 let skipMany p = map ignore (many p)
 
+/// Exactly n repetitions of p, for n >= 0. p may succeed without consuming input.
+let rec count n (p: P<'t, 'a>) : P<'t, 'a list> =
+    if n = 0 then
+        succeed []
+    else
+        bind p (fun x -> map (fun xs -> x :: xs) (count (n - 1) p))
+
 let sepBy1 p sep =
     map2 (fun x xs -> x :: xs) p (many (keepRight sep p))
 

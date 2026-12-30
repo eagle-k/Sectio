@@ -53,6 +53,7 @@ let rec private genGrammar depth : Gen<Grammar> =
             1, Gen.map KeepLeft (Gen.zip sub sub)
             1, Gen.map KeepRight (Gen.zip sub sub)
             1, Gen.map Between (Gen.zip3 sub sub sub)
+            1, Gen.map WithSpan sub
             1, Gen.map Choice (Gen.list (Range.constant 0 3) sub)
             1, Gen.map SepBy (Gen.zip sub sub)
             1, Gen.map SepBy1 (Gen.zip sub sub)

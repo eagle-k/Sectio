@@ -115,6 +115,11 @@ let tests =
     testList (
         "Text and expressions",
         [
+            returns
+                "withSpan inside lexeme leaves out the white space after the token"
+                (Text.lexeme Text.space (Parser.withSpan (Text.string "ab")))
+                "ab  c"
+                (Ok(("ab", 0, 2), 4))
             test (
                 "Scalar.toString is the inverse of tryOfString",
                 fun _ ->

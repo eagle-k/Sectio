@@ -89,6 +89,11 @@ let map2 f p q =
 let keepLeft p q = map2 (fun a _ -> a) p q
 let keepRight p q = map2 (fun _ b -> b) p q
 let between opening closing p = keepLeft (keepRight opening p) closing
+
+/// Returns the result of p with the positions where p started and stopped.
+let withSpan p =
+    bind position (fun start -> bind p (fun a -> bind position (fun finish -> succeed (a, start, finish))))
+
 let choice ps = List.foldBack orElse ps empty
 
 /// Turns a recoverable failure of p into a committed one. Only p itself is affected.

@@ -155,6 +155,11 @@ module Parser =
     let between (opening: Parser<'t, 'o>) (closing: Parser<'t, 'c>) (p: Parser<'t, 'a>) : Parser<'t, 'a> =
         keepRight opening (keepLeft p closing)
 
+    /// Runs p and returns its result with the range that it consumed: from start up to, but not including, finish.
+    /// To leave out the white space after a token, write lexeme space (withSpan p), not withSpan (lexeme space p).
+    let withSpan (p: Parser<'t, 'a>) : Parser<'t, 'a * int * int> =
+        bind position (fun start -> map2 (fun a finish -> a, start, finish) p position)
+
     /// Tries the parsers in order until one does not fail recoverably. Same as empty if there are none.
     let choice (ps: Parser<'t, 'a> list) : Parser<'t, 'a> = List.foldBack orElse ps empty
 

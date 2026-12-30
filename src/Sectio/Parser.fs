@@ -204,6 +204,18 @@ module Parser =
     /// same position, l appears in that error too.
     let opaque (l: string) (p: Parser<'t, 'a>) : Parser<'t, 'a> = orElse (expected l) (quiet p)
 
+    /// Runs p and converts its result with f. If f returns None, the whole parser fails recoverably.
+    /// A failure of p stays recoverable or committed, as it was.
+    /// As with opaque, any failure is reported only as "l was expected at the start position",
+    /// and the expectation also stays on success.
+    let validate (l: string) (f: 'a -> 'b option) (p: Parser<'t, 'a>) : Parser<'t, 'b> =
+        opaque
+            l
+            (bind p (fun a ->
+                match f a with
+                | Some b -> succeed b
+                | None -> empty))
+
     /// Zero or more repetitions of p.
     /// Raises EmptyRepetition if p succeeds without consuming input, because the repetition would never end.
     let many (Parser p: Parser<'t, 'a>) : Parser<'t, 'a list> =

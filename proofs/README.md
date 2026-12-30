@@ -74,9 +74,12 @@ input (`i ≤ w.size`).
 | `SpecLaws.*` | The same equations for relations, and where the two differ | [SpecLaws](Sectio/SpecLaws.lean) |
 | `Laws.orElse_bind_must` | Right distributivity, which fails in general, holds if what follows is wrapped in `must` | [Laws](Sectio/Laws.lean) |
 | `judge_eq` | Leaving out the logs changes neither outcomes nor divergence | [LogErasure](Sectio/LogErasure.lean) |
-| `Returns.uncommit` | Unless the parser commits, turning every `abort` into `empty` keeps the outcome and the log | [CommitErasure](Sectio/CommitErasure.lean) |
-| `Returns.of_limit` | Unless the parser commits, a limit on the recursion depth keeps the outcome and the log | [DepthLimit](Sectio/DepthLimit.lean) |
-| `Returns.exists_limit` | If the parser returns, every large enough limit gives the same result | [DepthLimit](Sectio/DepthLimit.lean) |
+| `Returns.uncommit` | If the parser returns without committing, it returns the same outcome and log after every `abort` is turned into `empty` | [CommitErasure](Sectio/CommitErasure.lean) |
+| `Returns.of_limit` | If the depth-limited parser returns without committing, the unlimited parser returns the same outcome and log | [DepthLimit](Sectio/DepthLimit.lean) |
+| `Returns.exists_limit` | If the unlimited parser returns, every large enough limit gives the same result, also for a committed failure | [DepthLimit](Sectio/DepthLimit.lean) |
+
+`Returns.uncommit` and `Returns.of_limit` go in one direction only. If the first parser commits, they say
+nothing about the second one, which may even succeed or diverge.
 
 ### Termination
 
@@ -84,11 +87,18 @@ input (`i ≤ w.size`).
 |---|---|---|---|
 | `Returns.iff_calls` | A term returns iff every chain of rule calls from it ends | Exact | [Termination](Sectio/Termination.lean) |
 | `Returns.iff_stays` | It is enough to look at the chains that stay at one position, for each call that is reached | Exact | [Termination](Sectio/Termination.lean) |
-| `Grammar.NoLeftRecursion.returns` | Without left recursion, every term returns on every input. Terms may use `>>=` | Sufficient | [Termination](Sectio/Termination.lean) |
-| `limit_returns` | With a depth limit, only the rules that do not count levels must avoid left recursion | Sufficient | [DepthLimit](Sectio/DepthLimit.lean) |
+| `Grammar.NoLeftRecursion.returns` | Without left recursion (see below), every term returns on every input. Terms may use `>>=` | Sufficient | [Termination](Sectio/Termination.lean) |
+| `limit_returns` | With a depth limit, only the calls made by rules that do not count levels must satisfy this | Sufficient | [DepthLimit](Sectio/DepthLimit.lean) |
 | `many_terminates`, `sepBy_terminates`, `chainl1_terminates`, `count_terminates` | Conditions for single combinators | Sufficient | [Termination](Sectio/Termination.lean), [Separated](Sectio/Separated.lean), [Count](Sectio/Count.lean) |
 | `manyTill_returns_iff` | `manyTill` returns iff every iteration that it starts makes progress | Exact | [ManyTill](Sectio/ManyTill.lean) |
 | `json_returns` | Example: a small JSON grammar, with values inside values, returns on every input | Example | [NestedTermination](Sectio/NestedTermination.lean) |
+
+"Without left recursion" means that every chain of rule calls that consumes no input ends: the relation
+between a rule and the rules it calls in this way is well-founded. Because a grammar may have infinitely
+many rules, this is more than the absence of cycles. It also rules out an endless chain `r₀ → r₁ → r₂ → …`
+in which no rule repeats. The theorem takes a table `ν` of the values that each rule may return without
+consuming input, and assumes that nothing is missing from it (`Grammar.CoversNullable`). It may contain
+too much. `limit_returns` makes the same assumption.
 
 ### Completeness
 
@@ -204,7 +214,7 @@ listed as related work, not as sources. The ideas are theirs nevertheless.
 
 | Work | What it has in common with Sectio |
 |---|---|
-| Ford, [Parsing expression grammars](https://bford.info/pub/lang/peg.pdf) (2004) | Ordered choice, with a proof that the result is unique. Choice is associative, and sequencing distributes over it on the left but not on the right. Well-formed grammars, which have no left recursion, handle every input, and this is not necessary. Ford calls handling every input "complete"; here that is termination |
+| Ford, [Parsing expression grammars](https://bford.info/pub/lang/peg.pdf) (2004) | Ordered choice, with a proof that the result is unique. Choice is associative, and sequencing distributes over it on the left but not on the right. Well-formed grammars handle every input, and this is not necessary. Well-formedness rules out left recursion, and also repetitions `e*` whose `e` may succeed without consuming input. In Sectio, `many` is a recursive rule, so such a repetition counts as left recursion. Ford calls handling every input "complete"; here that is termination |
 | Mascarenhas, Medeiros and Ierusalimschy, [On the relation between context-free grammars and parsing expression grammars](https://arxiv.org/abs/1304.3177) (2014) | **The closest work we found.** One grammar with a nondeterministic and an ordered semantics. Ordered success implies nondeterministic success (Lemma 2.3), and the ordered result is unique (Lemma 2.4). For LL(1) grammars the two agree if alternatives that match the empty string come last (Lemmas 3.1 and 3.2). They also agree if the language of every choice has the prefix property (Lemma 5.1) |
 | Danielsson, [Total parser combinators](https://www.cse.chalmers.se/~nad/publications/danielsson-parser-combinators.pdf) (2010) | Combinators with `>>=` in Agda, proved to terminate and to be correct for an inductive relation, with laws. Choice is symmetric, and all results are returned |
 | Koprowski and Binsztok, [TRX](https://arxiv.org/abs/1105.2576) (2011) | A PEG interpreter in Coq, proved to terminate and to be correct |
@@ -239,9 +249,9 @@ a special case of a general theorem.
 | Known idea | What is added here |
 |---|---|
 | A nondeterministic and an ordered semantics for one grammar (Mascarenhas et al.) | Values and a value-dependent `>>=`, explicit commits, and logs, all in one mechanized development |
-| Failures that stop backtracking (Hutton) | Theorems that commits and depth limits change nothing, including the log, unless the parser commits |
+| Failures that stop backtracking (Hutton) | One-directional theorems: a result other than a committed failure stays the same, including the log, when commits are erased or a depth limit is dropped |
 | Laws of ordered choice (Ford) | Laws that include logs and divergence, each compared with its counterpart for relations. Right distributivity under `must` |
-| No left recursion implies termination (Ford) | A necessary and sufficient condition on the calls of one run, which takes the values passed by `>>=` into account |
+| Well-formed grammars handle every input (Ford) | A necessary and sufficient condition on the calls of one run, which takes the values passed by `>>=` into account |
 | LL(1) with nullable alternatives last (Mascarenhas et al.) | A condition on choices that also covers commits before reading a token, and concludes that the values agree, not only how much of the input is matched |
 | Completeness for a specification under pruning (Drabent) | Completeness for the results that what follows needs, and then for what can be observed from them. A comparison of four kinds of completeness |
 | An exact condition for completeness: none found | `Retains`, a condition on the choices of one run that is necessary and sufficient for termination together with completeness for an observation |

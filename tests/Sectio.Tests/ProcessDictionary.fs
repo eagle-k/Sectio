@@ -75,6 +75,9 @@ let tests =
                 if Text.runAll Text.space invalid <> Error(TextError.InvalidUnicode 1) then
                     failwith "unexpected outcome")
             leavesNothing "formatError" "" (fun _ -> formatError (ParseError.Expected(0, set [ "b"; "a" ])) |> ignore)
+            leavesNothing "Text.formatError" "" (fun _ ->
+                Text.formatError (Some "f") "a\n\tb" (TextError.Syntax(ParseError.Expected(3, set [ "b"; "a" ])))
+                |> ignore)
         ]
     )
 #endif

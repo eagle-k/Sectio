@@ -1,4 +1,4 @@
-import Sectio.Soundness
+import Sectio.Termination
 
 /-!
 # Recursion with a limited depth
@@ -241,6 +241,84 @@ theorem Spec.iff_exists_limit {t : Term T N A} {w : Array T} {i j : Nat} {a : A}
   ⟨fun ⟨n, h⟩ => ⟨n, n, specWith_at.mpr (specWith_mono (specRules_limit n n (Nat.le_refl n)) h)⟩,
     fun ⟨_, h⟩ => h.of_limit⟩
 
+/-! ## Termination
+
+A chain of calls uses up a level whenever it goes through a counted rule. So only the chains of the
+other rules have to end. The counted rules may even be left-recursive. -/
+
+section Termination
+
+variable {ν : ∀ {A}, N A → A → Prop}
+
+theorem Term.nullable_of_at {d : Nat} {t : Term T N A} {a : A}
+    (h : (t.at d).Nullable (fun r => ν r.2) a) : t.Nullable ν a := by
+  induction t with
+  | bind p k ihp ihk => obtain ⟨b, hp, hk⟩ := h; exact ⟨b, ihp hp, ihk b hk⟩
+  | orElse p q ihp ihq => exact h.imp ihp ihq
+  | quiet p ih => exact ih h
+  | label l p ih => exact ih h
+  | _ => exact h
+
+/-- The calls in a term of level `d` go to rules of level `d`. -/
+theorem Term.leftCalls_of_at {d : Nat} {t : Term T N A} {r : Σ B, Leveled N B}
+    (h : (t.at d).LeftCalls (fun r => ν r.2) r) : r.2.1 = d ∧ t.LeftCalls ν ⟨r.1, r.2.2⟩ := by
+  induction t with
+  | bind p k ihp ihk =>
+    rcases h with h | ⟨a, hp, h⟩
+    · exact (ihp h).imp id .inl
+    · exact (ihk a h).imp id fun h => .inr ⟨a, nullable_of_at hp, h⟩
+  | orElse p q ihp ihq =>
+    rcases h with h | h
+    · exact (ihp h).imp id .inl
+    · exact (ihq h).imp id .inr
+  | quiet p ih => exact ih h
+  | label l p ih => exact ih h
+  | rule r' => obtain rfl := h; exact ⟨rfl, rfl⟩
+  | _ => exact h.elim
+
+/-- **Termination with a limit.** Every term returns on every input, if the chains of calls without
+consuming input end for the rules that are not counted. This is sufficient, but not necessary. -/
+theorem limit_returns (hν : g.CoversNullable ν)
+    (hl : WellFounded fun r' r : Σ A, N A => ¬ counted _ r.2 ∧ (g _ r.2).LeftCalls ν r')
+    (t : Term T (Leveled N) A) (w : Array T) {i : Nat} (hi : i ≤ w.size) :
+    ∃ x, Returns (g.limit counted l) t w i x := by
+  refine Grammar.NoLeftRecursion.returns (ν := fun r => ν r.2) (fun {A} r a h => ?_)
+    ?_ t w hi
+  · obtain ⟨d, r⟩ := r
+    refine hν r a ?_
+    simp only [Grammar.limit] at h
+    split at h
+    · split at h
+      · exact (h.elim id id).elim
+      · exact Term.nullable_of_at h
+    · exact Term.nullable_of_at h
+  · refine ⟨fun (⟨A, d, r⟩ : Σ A, Leveled N A) => ?_⟩
+    -- By induction on the level, and then on the calls of the rules that are not counted.
+    induction d using Nat.strongRecOn generalizing A r with
+    | ind d ihd =>
+      generalize hc : (⟨A, r⟩ : Σ A, N A) = c
+      induction c using hl.induction generalizing A r with
+      | _ c ihc =>
+        subst hc
+        refine ⟨_, fun ⟨B, d', r'⟩ h => ?_⟩
+        simp only [Grammar.limit] at h
+        split at h
+        · split at h
+          · exact (h.elim id id).elim
+          · obtain ⟨rfl, -⟩ := Term.leftCalls_of_at h
+            exact ihd _ (Nat.lt_succ_self _) B r'
+        · next hr =>
+          obtain ⟨rfl, h'⟩ := Term.leftCalls_of_at h
+          exact ihc ⟨B, r'⟩ ⟨hr, h'⟩ B r' rfl
+
+/-- If every rule is counted, no condition is left. -/
+theorem limit_returns_of_counted (h : ∀ A (r : N A), counted A r) (t : Term T (Leveled N) A)
+    (w : Array T) {i : Nat} (hi : i ≤ w.size) : ∃ x, Returns (g.limit counted l) t w i x :=
+  limit_returns (ν := fun _ _ => True) (fun _ _ _ => trivial)
+    ⟨fun _ => ⟨_, fun _ hr => (hr.1 (h ..)).elim⟩⟩ t w hi
+
+end Termination
+
 /-! ## Examples -/
 
 section Examples
@@ -286,6 +364,14 @@ example (w : Array Char) (i : Nat) :
   induction n with
   | zero => simp [run, runWith, runRules] at h
   | succ n ih => exact ih h
+
+/-- The limit does not help with rules that are not counted: if `loop` is not, it still diverges. -/
+example (d : Nat) (w : Array Char) (i : Nat) (x) :
+    ¬ Returns (depthGrammar.limit (fun _ _ => false) l) (.rule (d, .loop)) w i x :=
+  have h : Calls (depthGrammar.limit (fun _ _ => false) l) w (.rule (d, .loop)) i
+    ⟨Nat, d, .loop⟩ i := .rule
+  (diverges_iff_chain (g := depthGrammar.limit (fun _ _ => false) l) (w := w)).mpr
+    ⟨fun _ => (⟨Nat, d, .loop⟩, i), h, fun _ => h⟩ x
 
 end Examples
 

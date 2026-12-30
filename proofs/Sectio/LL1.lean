@@ -1,4 +1,5 @@
 import Sectio.Completeness
+import Sectio.Termination
 
 /-!
 # Completeness from a condition on the grammar, close to LL(1)
@@ -17,6 +18,7 @@ The condition has two parts:
   result. The parser never looks ahead, so if `p` can succeed or commit without reading a token,
   it may stay in `p` whatever the next token is.
 - **No left recursion.** Otherwise the parser may diverge, even if there are no choices (`loop`).
+  This part alone is enough for termination (`NoLeftRecursion.returns`).
 
 `Ordered` is close to the usual LL(1) condition on a choice (`Disjoint`), but neither implies the
 other in general. Let `C` be the set of what may follow the choice.
@@ -368,6 +370,47 @@ theorem Returns.recoverable_of_not_starts (hτ : τ.Covers g) {p : AppTerm T N A
       (.inl ·.2))).elim
   | committed => exact (hs ((h.aborts_or_first hτ hi).elim (fun h => .inr (.inr h)) .inl)).elim
 
+/-! ## Termination
+
+`Nullable` and `LeftCalls` agree with those for terms with `>>=` in `Sectio.Termination`, where the
+values are taken into account. So for termination, no condition on choices is needed. -/
+
+theorem AppTerm.nullable_of_toTerm {p : AppTerm T N A} {a : A}
+    (h : p.toTerm.Nullable (fun r _ => τ.nullable r) a) : p.Nullable τ := by
+  induction p with
+  | token l f => simp [toTerm, Term.satisfy, Term.Nullable] at h
+  | map f p ih => obtain ⟨_, h, -⟩ := h; exact ih h
+  | map2 f p q ihp ihq => obtain ⟨_, hp, _, hq, -⟩ := h; exact ⟨ihp hp, ihq hq⟩
+  | orElse p q ihp ihq => exact h.imp ihp ihq
+  | quiet p ih => exact ih h
+  | label l p ih => exact ih h
+  | pure | position => trivial
+  | _ => exact h
+
+theorem AppTerm.leftCalls_of_toTerm {p : AppTerm T N A} {r : Σ B, N B}
+    (h : p.toTerm.LeftCalls (fun r _ => τ.nullable r) r) : p.LeftCalls τ r := by
+  induction p with
+  | token l f => simp [toTerm, Term.satisfy, Term.LeftCalls, Term.Nullable] at h
+  | map f p ih => exact h.elim ih fun ⟨_, _, h⟩ => h.elim
+  | map2 f p q ihp ihq =>
+    rcases h with h | ⟨_, hp, h | ⟨_, _, h⟩⟩
+    · exact .inl (ihp h)
+    · exact .inr ⟨nullable_of_toTerm hp, ihq h⟩
+    · exact h.elim
+  | orElse p q ihp ihq => exact h.imp ihp ihq
+  | quiet p ih => exact ih h
+  | label l p ih => exact ih h
+  | _ => exact h
+
+/-- **Termination without left recursion.** The parser returns on every input. Of the table,
+only `nullable` has to cover the grammar, and choices need no condition. -/
+theorem NoLeftRecursion.returns (hl : NoLeftRecursion τ g)
+    (hτ : ∀ {A} (r : N A), (g A r).Nullable τ → τ.nullable r) (p : AppTerm T N A) (w : Array T)
+    {i : Nat} (hi : i ≤ w.size) : ∃ x, Returns g.toGrammar p.toTerm w i x :=
+  Grammar.NoLeftRecursion.returns (ν := fun r _ => τ.nullable r)
+    (fun r _ h => hτ r (AppTerm.nullable_of_toTerm h))
+    (Subrelation.wf (fun h => AppTerm.leftCalls_of_toTerm h) hl) p.toTerm w hi
+
 /-! ## Completeness -/
 
 /-- The results that are followed by a token in `C`. -/
@@ -449,11 +492,11 @@ theorem OrderedLL1.complete_iff {p : AppTerm T N A} (h : OrderedLL1 g p) (w : Ar
       Spec g.toGrammar p.toTerm w 0 a w.size :=
   (h.lossless w).complete_iff (Nat.zero_le _) a
 
-/-- **Termination.** The parser returns on every input. -/
+/-- **Termination.** The parser returns on every input. This does not depend on the choices. -/
 theorem OrderedLL1.returns {p : AppTerm T N A} (h : OrderedLL1 g p) (w : Array T) :
     ∃ x, Returns g.toGrammar p.toTerm w 0 x :=
-  let ⟨_, _, h, _⟩ := (h.lossless w).decides
-  ⟨_, h⟩
+  let ⟨_, hτ, _, _, hl⟩ := h
+  hl.returns hτ.nullable p w (Nat.zero_le _)
 
 /-- At most one value can be read from the whole input. As for `Lossless.unique`, this is about
 results, not derivations. -/

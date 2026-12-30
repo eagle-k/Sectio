@@ -6,6 +6,8 @@ import Sectio.CommitErasure
 import Sectio.LL1
 import Sectio.Laws
 import Sectio.SpecLaws
+import Sectio.Termination
 import Sectio.Separated
+import Sectio.NestedTermination
 import Sectio.Count
 import Sectio.ManyTill

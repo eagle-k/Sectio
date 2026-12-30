@@ -585,46 +585,6 @@ inductive NoRule : Type → Type
 
 def noRules : Grammar T NoRule := fun _ r => nomatch r
 
-/-- Without rule names, every term returns: divergence only comes from recursion. -/
-theorem noRules_returns (t : Term T NoRule A) (w : Array T) (i : Nat) :
-    ∃ x, Returns noRules t w i x := by
-  suffices h : ∃ x, run noRules 0 t w i = some x from
-    let ⟨x, h⟩ := h
-    ⟨x, 0, h⟩
-  induction t generalizing i with
-  | pure a => exact ⟨_, rfl⟩
-  | empty => exact ⟨_, rfl⟩
-  | abort => exact ⟨_, rfl⟩
-  | expected l => exact ⟨_, rfl⟩
-  | item => simp only [run, runWith]; split <;> exact ⟨_, rfl⟩
-  | position => exact ⟨_, rfl⟩
-  | bind p k ihp ihk =>
-    obtain ⟨⟨log, r⟩, hp⟩ := ihp i
-    simp only [run, runWith] at hp ihk ⊢
-    rw [hp]
-    cases r with
-    | success a j => obtain ⟨y, hy⟩ := ihk a j; exact ⟨_, by simp only [hy, Option.map_some]; rfl⟩
-    | recoverable => exact ⟨_, rfl⟩
-    | committed => exact ⟨_, rfl⟩
-  | orElse p q ihp ihq =>
-    obtain ⟨⟨log, r⟩, hp⟩ := ihp i
-    obtain ⟨y, hq⟩ := ihq i
-    simp only [run, runWith] at hp hq ⊢
-    rw [hp]
-    cases r with
-    | success a j => exact ⟨_, rfl⟩
-    | recoverable => exact ⟨_, by simp only [hq, Option.map_some]; rfl⟩
-    | committed => exact ⟨_, rfl⟩
-  | quiet p ih =>
-    obtain ⟨y, hy⟩ := ih i
-    simp only [run, runWith] at hy ⊢
-    exact ⟨_, by rw [hy]; rfl⟩
-  | label l p ih =>
-    obtain ⟨y, hy⟩ := ih i
-    simp only [run, runWith] at hy ⊢
-    exact ⟨_, by rw [hy]; rfl⟩
-  | rule r => nomatch r
-
 /-- The converse of soundness fails: `1` is allowed by `Spec`, but never returned. -/
 theorem not_complete :
     ∃ (t : Term Char NoRule Nat) (w : Array Char) (a j : Nat),
@@ -695,42 +655,6 @@ theorem many_diverges {g : Grammar T N} {p : Term T N A} {r : N (List A)}
     | some y =>
       obtain rfl := Returns.unique ⟨n, hq⟩ hp
       simp [hq, hn] at h
-
-/-- **Termination of `many`.** If `p` returns at every position from `i` on, and never succeeds
-without consuming input there, `many p` returns at `i`. -/
-theorem many_terminates {g : Grammar T N} {p : Term T N A} {r : N (List A)}
-    (hr : g _ r = .manyBody p (.rule r)) {w : Array T} {i : Nat} (hi : i ≤ w.size)
-    (hp : ∀ k, i ≤ k → k ≤ w.size →
-      ∃ log o, Returns g p w k (log, o) ∧ ∀ a, o ≠ .success a k) :
-    ∃ x, Returns g (.rule r) w i x := by
-  -- Every iteration leaves less input.
-  induction hd : w.size - i using Nat.strongRecOn generalizing i with
-  | ind d ih =>
-    subst hd
-    suffices h : ∃ n x, run g n (.manyBody p (.rule r)) w i = some x from
-      let ⟨n, x, h⟩ := h
-      ⟨x, (Returns.rule_iff ..).mpr ⟨n, hr ▸ h⟩⟩
-    obtain ⟨log, o, hq, hne⟩ := hp i (Nat.le_refl i) hi
-    cases o with
-    | success a j =>
-      have ⟨hij, hj⟩ := hq.bounds hi
-      have hlt : i < j := Nat.lt_of_le_of_ne hij fun e => hne a (e ▸ rfl)
-      obtain ⟨⟨log', o⟩, m, hm⟩ :=
-        ih (w.size - j) (by omega) hj (fun k hk => hp k (Nat.le_trans hij hk)) rfl
-      obtain ⟨n, hq⟩ := hq
-      have hq := run_le g (Nat.le_max_left n m) hq
-      have hm := run_le g (Nat.le_max_right n m) hm
-      refine ⟨max n m, ?_⟩
-      simp only [run, runWith] at hq hm
-      cases o <;> simp [run, runWith, Term.manyBody, Term.someOf, hq, hm]
-    | recoverable =>
-      obtain ⟨n, hq⟩ := hq
-      simp only [run] at hq
-      exact ⟨n, by simp [run, runWith, Term.manyBody, Term.someOf, hq]⟩
-    | committed =>
-      obtain ⟨n, hq⟩ := hq
-      simp only [run] at hq
-      exact ⟨n, by simp [run, runWith, Term.manyBody, Term.someOf, hq]⟩
 
 /-- `many p` never fails recoverably, whatever `p` is. -/
 theorem many_not_recoverable {g : Grammar T N} {p : Term T N A} {r : N (List A)}
@@ -819,22 +743,6 @@ private def manyGrammar : Grammar Char ManyRule
 /-- Repeating a term that succeeds without consuming input diverges. -/
 example (w : Array Char) (i : Nat) (x) : ¬ Returns manyGrammar (.rule .units) w i x :=
   many_diverges rfl ⟨0, rfl⟩ x
-
-/-- Repeating `digit` returns on every input, because `digit` consumes a character. -/
-example (w : Array Char) (i : Nat) (hi : i ≤ w.size) :
-    ∃ x, Returns manyGrammar (.rule .digits) w i x := by
-  refine many_terminates rfl hi fun k _ _ => ?_
-  cases hw : w[k]? with
-  | none =>
-    exact ⟨_, .recoverable, ⟨0, by simp [run, runWith, digit, Term.satisfy, hw]; rfl⟩, by simp⟩
-  | some c =>
-    cases hc : c.isDigit with
-    | false =>
-      exact ⟨_, .recoverable,
-        ⟨0, by simp [run, runWith, digit, Term.satisfy, hw, hc]; rfl⟩, by simp⟩
-    | true =>
-      exact ⟨_, .success c (k + 1),
-        ⟨0, by simp [run, runWith, digit, Term.satisfy, hw, hc]; rfl⟩, by simp⟩
 
 /-! ### Left recursion
 

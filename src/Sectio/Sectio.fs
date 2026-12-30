@@ -1,5 +1,21 @@
 namespace Sectio
 
+#if FABLE_COMPILER_BEAM
+/// On BEAM, Fable 5.28.0 keeps the contents of refs and arrays in the process dictionary and never removes them,
+/// so whatever is created while parsing must be erased, or not be a ref or an array at all.
+module internal Beam =
+    /// Removes the contents of r, which must not be used afterwards.
+    let erase (r: 'a ref) : unit =
+        Fable.Core.BeamInterop.emitErlStatement r "erlang:erase($0)"
+
+    /// Like s.ToCharArray(), but without an array.
+    let codePointsOf (s: string) : int list =
+        Fable.Core.BeamInterop.emitErlExpr s "unicode:characters_to_list($0)"
+
+    let stringOf (codePoints: int list) : string =
+        Fable.Core.BeamInterop.emitErlExpr codePoints "unicode:characters_to_binary($0)"
+#endif
+
 // ---- Unicode scalar values ----
 
 module internal CodePoints =
@@ -13,14 +29,15 @@ module internal CodePoints =
             | c :: rest -> loop (c :: acc) rest
             | [] -> List.rev acc
 
+#if FABLE_COMPILER_BEAM
+        loop [] (Beam.codePointsOf s)
+#else
         s.ToCharArray() |> Array.toList |> List.map int |> loop []
+#endif
 
+#if !FABLE_COMPILER_BEAM
     /// The chars that represent a code point: a surrogate pair where a char is a UTF-16 code unit.
     let toChars (codePoint: int) : char list =
-#if FABLE_COMPILER_BEAM
-        // Not char, which keeps only 16 bits (Fable 5.28.0). At run time a char is an integer there.
-        [ unbox<char>(box codePoint) ]
-#else
 #if FABLE_COMPILER_PYTHON
         [ char codePoint ]
 #else
@@ -51,12 +68,11 @@ module Scalar =
     /// The code point as an integer.
     let value (ScalarValue codePoint) : int = codePoint
 
-    /// The scalar values of s, or None if s contains an unpaired surrogate.
-    /// On BEAM, s must be valid UTF-8: invalid bytes raise an exception instead of returning None.
-    let tryOfString (s: string) : Scalar[] option =
+    /// Like tryOfString, but returns a list, which unlike an array leaves nothing behind on BEAM.
+    let internal tryListOfString (s: string) : Scalar list option =
         let rec loop acc codePoints =
             match codePoints with
-            | [] -> Some(acc |> List.rev |> List.toArray)
+            | [] -> Some(List.rev acc)
             | c :: rest ->
                 match tryCreate c with
                 | Some scalar -> loop (scalar :: acc) rest
@@ -64,9 +80,22 @@ module Scalar =
 
         loop [] (CodePoints.ofString s)
 
+    /// The scalar values of s, or None if s contains an unpaired surrogate.
+    /// On BEAM, s must be valid UTF-8: invalid bytes raise an exception instead of returning None.
+    /// Also on BEAM, each returned array leaves one entry in the process dictionary of the calling process, because
+    /// Fable 5.28.0 keeps the contents of arrays there. Parsing itself leaves nothing.
+    /// If a long-running process converts many strings, erase each array after use with erlang:erase,
+    /// or convert and parse in short-lived processes.
+    let tryOfString (s: string) : Scalar[] option =
+        tryListOfString s |> Option.map List.toArray
+
     /// The string made of these scalar values.
     let toString (scalars: Scalar seq) : string =
+#if FABLE_COMPILER_BEAM
+        scalars |> Seq.toList |> List.map value |> Beam.stringOf
+#else
         System.String(scalars |> Seq.collect (value >> CodePoints.toChars) |> Seq.toArray)
+#endif
 
 // ---- Errors ----
 

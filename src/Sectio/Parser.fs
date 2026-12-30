@@ -312,8 +312,17 @@ module Parser =
                 Log = ref None
             }
 
+#if FABLE_COMPILER_BEAM
+            // Erased also when p raises an exception.
+            try
+                let outcome = p run 0
+                run.Log.Value, outcome
+            finally
+                Beam.erase run.Log
+#else
             let outcome = p run 0
             run.Log.Value, outcome
+#endif
 
         // The log never affects the outcome, so the second run fails in the same way as the first.
         match start false with

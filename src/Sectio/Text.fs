@@ -22,8 +22,8 @@ module Text =
 #endif
 
     let private scalarsOf (s: string) : Scalar list =
-        match Scalar.tryOfString s with
-        | Some scalars -> List.ofArray scalars
+        match Scalar.tryListOfString s with
+        | Some scalars -> scalars
         | None -> invalidArg (nameof s) "The string contains an unpaired surrogate."
 
     /// Writes s between quotation marks, so that characters without a visible shape can be read in errors.

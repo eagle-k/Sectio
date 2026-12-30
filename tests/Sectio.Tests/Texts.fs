@@ -98,6 +98,17 @@ let private readsJson name input expected =
         fun _ -> assertThat (Parser.runAll (Text.space >>. json ()) (scalarsOf input)) (isEqualTo expected)
     )
 
+// ---- Strings that are not valid Unicode ----
+
+/// A string with something invalid after the given valid text, followed by "b".
+let private invalidAfter (valid: string) : string =
+#if FABLE_COMPILER_BEAM
+    Fable.Core.BeamInterop.emitErlExpr valid "<<($0)/binary, 255, 98>>"
+#else
+    // Not (+): on Python, Fable 5.28.0 may replace an unpaired surrogate when strings are joined.
+    System.String(Array.append (valid.ToCharArray()) [| char 0xD83D; 'b' |])
+#endif
+
 // ---- Tests ----
 
 let tests =
@@ -176,6 +187,47 @@ let tests =
             returns "signed negates" (Text.signed Text.space Text.decimal) "- 5" (Ok(bigint -5, 3))
             returns "signed accepts plus" (Text.signed (Parser.succeed ()) Text.float) "+0.5" (Ok(0.5, 4))
             returns "signed accepts no sign" (Text.signed Text.space Text.decimal) "5" (Ok(bigint 5, 1))
+            test (
+                "Text.runAll reads a whole string",
+                fun _ ->
+                    assertThat (Text.runAll (Text.string "\U0001F600!") "\U0001F600!") (isEqualTo (Ok "\U0001F600!"))
+            )
+            test (
+                "Text.runAll reports input that is left over as a syntax error",
+                fun _ ->
+                    assertThat
+                        (Text.runAll (Text.string "\U0001F600") "\U0001F600!")
+                        (isEqualTo (Error(TextError.Syntax(Expected(1, set [ "end of input" ])))))
+            )
+            test (
+                "Text.runPrefix returns the position in scalars",
+                fun _ ->
+                    assertThat
+                        (Text.runPrefix (Text.string "\U0001F600") "\U0001F600!")
+                        (isEqualTo (Ok("\U0001F600", 1)))
+            )
+            test (
+                "Text.runPrefix reports a syntax error",
+                fun _ ->
+                    assertThat
+                        (Text.runPrefix (Text.string "a") "b")
+                        (isEqualTo (Error(TextError.Syntax(Expected(0, set [ "\"a\"" ])))))
+            )
+            test (
+                "invalid Unicode is not a syntax error",
+                fun _ ->
+                    for valid, position in [ "", 0; "a\U0001F600", 2 ] do
+                        let s = invalidAfter valid
+                        assertThat (Scalar.tryOfString s).IsNone isTrue
+                        // This parser would fail at once, and the next one would stop before the invalid part.
+                        assertThat
+                            (Text.runAll (Text.string "x") s)
+                            (isEqualTo (Error(TextError.InvalidUnicode position)))
+
+                        assertThat
+                            (Text.runPrefix (Text.string valid) s)
+                            (isEqualTo (Error(TextError.InvalidUnicode position)))
+            )
             calculates " 1 + 2 * 3" (Ok 7)
             calculates "(1 + 2) * 3" (Ok 9)
             calculates "10 - 3 - 2" (Ok 5)

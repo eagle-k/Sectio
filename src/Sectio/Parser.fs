@@ -312,14 +312,14 @@ module Parser =
 
     // ---- Running parsers ----
 
-    /// Parses from the beginning and returns the result with the next position. Input may be left over.
-    /// On BEAM, an input of more than 16,777,215 tokens raises badarg, because it is converted to an Erlang tuple,
-    /// which cannot be larger.
-    let runPrefix (Parser p: Parser<'t, 'a>) (input: 't[]) : Result<'a * int, ParseError> =
+    let private run
+        (Parser p: Parser<'t, 'a>)
 #if FABLE_COMPILER_BEAM
-        let input = Beam.tokensOf input
+        (input: Beam.Tokens<'t>)
+#else
+        (input: 't[])
 #endif
-
+        : Result<'a * int, ParseError> =
         let start logging =
             let run = {
                 Input = input
@@ -348,10 +348,31 @@ module Parser =
             | Some(k, labels), _ -> Error(Expected(k, labels))
             | None, _ -> Error Unexplained
 
+    /// Parses from the beginning and returns the result with the next position. Input may be left over.
+    /// On BEAM, an input of more than 16,777,215 tokens raises badarg, because it is converted to an Erlang tuple,
+    /// which cannot be larger.
+    let runPrefix (p: Parser<'t, 'a>) (input: 't[]) : Result<'a * int, ParseError> =
+#if FABLE_COMPILER_BEAM
+        run p (Beam.tokensOf (Array.toList input))
+#else
+        run p input
+#endif
+
+    /// Like runPrefix, but reads a list without creating an array that would stay behind on BEAM.
+    let internal runPrefixOfList (p: Parser<'t, 'a>) (input: 't list) : Result<'a * int, ParseError> =
+#if FABLE_COMPILER_BEAM
+        run p (Beam.tokensOf input)
+#else
+        run p (List.toArray input)
+#endif
+
+    /// Runs p, then requires the end of the input.
+    let internal complete (p: Parser<'t, 'a>) : Parser<'t, 'a> = bind p (fun a -> map (fun () -> a) eof)
+
     /// Requires the whole input to be consumed.
     /// On BEAM, the size of the input is limited as in runPrefix.
     let runAll (p: Parser<'t, 'a>) (input: 't[]) : Result<'a, ParseError> =
-        runPrefix (bind p (fun a -> map (fun () -> a) eof)) input |> Result.map fst
+        runPrefix (complete p) input |> Result.map fst
 
 /// The type of parser { ... }.
 type ParserBuilder internal () =

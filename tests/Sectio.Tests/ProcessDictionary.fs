@@ -52,6 +52,20 @@ let tests =
             parsing "Text.number" (fun () -> Text.number) "1.5e-3" true
             parsing "Text.number out of range" (fun () -> Text.number) "1e999" false
             parsing "Text.string" (fun () -> Text.string "let") "lex" false
+            leavesNothing "Text.runAll, including the conversion" "" (fun _ ->
+                if Text.runAll Text.number "1.5" <> Ok 1.5 then
+                    failwith "unexpected outcome")
+            leavesNothing "Text.runAll, a syntax error" "" (fun _ ->
+                if (Text.runAll Text.number "x").IsOk then
+                    failwith "unexpected outcome")
+            leavesNothing "Text.runPrefix" "" (fun _ ->
+                if Text.runPrefix Text.number "1.5x" <> Ok(1.5, 3) then
+                    failwith "unexpected outcome")
+            leavesNothing "Text.runAll, invalid UTF-8" "" (fun _ ->
+                let invalid: string = Fable.Core.BeamInterop.emitErlExpr () "<<97, 255>>"
+
+                if Text.runAll Text.space invalid <> Error(TextError.InvalidUnicode 1) then
+                    failwith "unexpected outcome")
             leavesNothing "formatError" "" (fun _ -> formatError (ParseError.Expected(0, set [ "b"; "a" ])) |> ignore)
         ]
     )

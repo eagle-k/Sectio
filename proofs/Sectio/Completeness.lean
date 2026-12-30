@@ -6,10 +6,11 @@ import Sectio.Soundness
 The converse of soundness fails in general (`not_complete`), because `p ⊕ q` never returns to `q`
 once `p` has succeeded or committed. This file gives a condition under which it holds.
 
-The condition `Lossless g w t i C` looks at the choices that one run of `t` reaches, and asks that
-no choice discards a result that is still needed. Which results are needed depends on what follows.
-For example, `many digit` may stop after any number of digits according to `Spec`, but if the whole
-input must be read, only one of these results is of use. The set `C` contains the needed results.
+The condition `Lossless g w t i C` looks at one run of `t`. It asks that the run returns, and that
+no choice that it reaches discards a result that is still needed. Which results are needed depends
+on what follows. For example, `many digit` may stop after any number of digits according to `Spec`,
+but if the whole input must be read, only one of these results is of use. The set `C` contains the
+needed results.
 
 The condition is sufficient, but not necessary (`lossless_not_necessary`).
 -/
@@ -163,9 +164,12 @@ inductive Lossless (g : Grammar T N) (w : Array T) :
 
 variable {g : Grammar T N} {w : Array T}
 
-/-- **Completeness.** If no choice discards a needed result, the parser returns,
-and every needed result that `Spec` allows is the one that the parser returns.
-In particular, after a failure there is none. -/
+/-- **Completeness.** Under the condition `Lossless`, the parser returns, and every needed result
+that `Spec` allows is the one that the parser returns. In particular, after a failure there is none.
+
+That the parser returns does not follow from what is asked of the choices. It is part of `Lossless`,
+because the definition is inductive: a derivation is finite, and it follows every rule that the run
+unfolds. The rule `r = r` diverges without reaching a choice, and has no derivation. -/
 theorem Lossless.decides {t : Term T N A} {i : Nat} {C : Needed A} (h : Lossless g w t i C) :
     ∃ log o, Returns g t w i (log, o) ∧ ∀ b k, Spec g t w i b k → C b k → o = .success b k := by
   induction h with
@@ -303,8 +307,8 @@ theorem Returns.eof_end {i j : Nat} {log : Log} (hi : i ≤ w.size)
     simp [run, runWith, Term.eof, Term.not, Term.optional] at h
     exact ⟨rfl, h.2.symm⟩
 
-/-- **Completeness for the whole input.** If no choice of `p` discards a result that reads the whole
-input, then running `p` with `eof` finds exactly the results of `p` that do. -/
+/-- **Completeness for the whole input.** If `p` returns, and no choice discards a result that
+reads the whole input, then running `p` with `eof` finds exactly the results of `p` that do. -/
 theorem Lossless.complete_iff {p : Term T N A} {i : Nat} (h : Lossless g w p i (.all w))
     (hi : i ≤ w.size) (a : A) :
     (∃ log j, Returns g p.complete w i (log, .success a j)) ↔ Spec g p w i a w.size := by

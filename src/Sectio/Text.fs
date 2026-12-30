@@ -219,3 +219,29 @@ module Text =
     /// Like runPrefix, but requires the whole of s to be consumed.
     let runAll (p: Parser<Scalar, 'a>) (s: string) : Result<'a, TextError> =
         runPrefix (Parser.complete p) s |> Result.map fst
+
+    // ---- Positions ----
+
+    /// The line and the column of a position in s, such as one from a ParseError. Both start at 1.
+    /// Columns count scalar values, as positions do, so a tab is one column.
+    /// A line ends with \n, \r\n or \r, which belongs to the line that it ends.
+    /// The position at the end of s has a line and a column too. None if position is negative or beyond the end.
+    /// If s is not valid Unicode, positions up to the first invalid place have a result, and later ones are None.
+    /// Every call reads s from the beginning.
+    let tryLineColumn (s: string) (position: int) : (int * int) option =
+        let rec loop line column remaining codePoints =
+            if remaining = 0 then
+                Some(line, column)
+            else
+                match codePoints with
+                // The line ends after the \n, not between the two.
+                | 0x0D :: 0x0A :: rest -> loop line (column + 1) (remaining - 1) (0x0A :: rest)
+                | 0x0D :: rest
+                | 0x0A :: rest -> loop (line + 1) 1 (remaining - 1) rest
+                | c :: rest when (Scalar.tryCreate c).IsSome -> loop line (column + 1) (remaining - 1) rest
+                | _ -> None
+
+        if position < 0 then
+            None
+        else
+            loop 1 1 position (CodePoints.ofString s)

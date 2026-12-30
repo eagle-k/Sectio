@@ -123,6 +123,15 @@ let eof<'t> : P<'t, unit> = orElse (notFollowedBy item) (expected "end of input"
 /// same position, l appears in that error too.
 let opaque l p = orElse (expected l) (quiet p)
 
+/// Converts the result of p with f, and fails recoverably if f returns None. Any failure is reported as in opaque.
+let validate l (f: 'a -> 'b option) (p: P<'t, 'a>) : P<'t, 'b> =
+    opaque
+        l
+        (bind p (fun a ->
+            match f a with
+            | Some b -> succeed b
+            | None -> empty))
+
 /// Zero or more repetitions of p, implemented as a loop but equivalent to the recursive definition
 ///   many p = orElse (some p) (succeed [])
 /// If p succeeds without consuming input, the semantics is divergence. The exception is not part

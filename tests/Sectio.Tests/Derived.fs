@@ -73,6 +73,9 @@ let private nested maxDepth =
     Parser.recursiveUpTo maxDepth (fun self ->
         Parser.orElse (digit |>> fun _ -> 0) (Parser.between (char '(') (char ')') self |>> (+) 1))
 
+/// Half of an even number.
+let private half n = if n % 2 = 0 then Some(n / 2) else None
+
 // ---- Tests ----
 
 let tests =
@@ -146,6 +149,37 @@ let tests =
                         assertThat position (isEqualTo (n + 1))
                     | Error _ -> failwith "manyTill failed"
             )
+            returns "validate converts the result" (Parser.validate "even" half digit) "42" (Ok(2, 1))
+            returns
+                "validate reports a rejected result at the start"
+                (char 'a' >>. Parser.validate "even number" half (digit >>. digit))
+                "a213"
+                (failsAt 1 [ "even number" ])
+            returns
+                "validate hides what the parser expected"
+                (Parser.validate "even number" half (digit >>. digit))
+                "1a"
+                (failsAt 0 [ "even number" ])
+            returns
+                "validate fails recoverably if the result is rejected"
+                (Parser.option 9 (Parser.validate "even" half digit))
+                "3"
+                (Ok(9, 0))
+            returns
+                "validate fails recoverably if the parser does"
+                (Parser.option 9 (Parser.validate "even" half digit))
+                "a"
+                (Ok(9, 0))
+            returns
+                "validate fails with a committed failure if the parser does"
+                (Parser.option 9 (Parser.validate "even" half (Parser.must digit)))
+                "a"
+                (failsAt 0 [ "even" ])
+            returns
+                "validate keeps its label on success"
+                (Parser.validate "nothing" Some (Parser.succeed 1) >>. char 'b')
+                "c"
+                (failsAt 0 [ "nothing"; "b" ])
             returns "count collects in order and stops after n" (Parser.count 2 digit) "123" (Ok([ 1; 2 ], 2))
             returns "count 0 does not run the parser" (Parser.count 0 Parser.abort<char, int>) "1" (Ok([], 0))
             returns "count fails if there are too few" (Parser.count 3 digit) "12a" (failsAt 2 [ "digit" ])

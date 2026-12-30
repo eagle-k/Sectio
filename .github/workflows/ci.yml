@@ -12,11 +12,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
-# Every tool comes from the development shell in flake.nix, so CI uses the same versions as local development.
-defaults:
-  run:
-    shell: nix develop --command bash -euo pipefail {0}
-
+# Every tool comes from the development shells in flake.nix, so CI uses the same versions as local development.
 jobs:
   # Decides which of the other jobs a pull request needs. The F# code and the Lean proofs never read each other's
   # files. Everything runs when any other file has changed, and on main.
@@ -34,7 +30,6 @@ jobs:
           fetch-depth: 2
       - id: changes
         if: github.event_name == 'pull_request'
-        shell: bash
         run: |
           # Without rename detection, a moved file is listed under both its old and its new path.
           files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
@@ -58,6 +53,9 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.fsharp != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: nix develop .#fsharp --command bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,28 +64,53 @@ jobs:
       - run: dotnet tool restore
       - run: dotnet fantomas --check .
 
-  test:
+  # Each target gets its own runner, because Fable keeps several cores busy while it compiles.
+  target:
+    name: test (${{ matrix.target }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.fsharp != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dotnet, js, ts, py, beam]
+    defaults:
+      run:
+        shell: nix develop .#fsharp --command bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - run: tests/run.sh
+      - run: tests/run.sh ${{ matrix.target }}
         env:
           # Nothing is cached between runs, so every build also compiles all packages.
           BUILD_TIMEOUT: 1200
       # Only checks that the benchmarks still compile. Shared runners are too noisy to measure on.
-      - run: dotnet build -c Release bench/Sectio.Bench
+      - if: matrix.target == 'dotnet'
+        run: dotnet build -c Release bench/Sectio.Bench
+
+  # The required check for all targets. It always runs, because a skipped job counts as passed.
+  test:
+    needs: [changes, target]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: '[ "$TARGETS" = success ] || [ "$TARGETS $FSHARP" = "skipped false" ]'
+        env:
+          TARGETS: ${{ needs.target.result }}
+          FSHARP: ${{ needs.changes.outputs.fsharp }}
 
   proofs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.proofs != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: nix develop .#proofs --command bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

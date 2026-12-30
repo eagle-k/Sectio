@@ -9,6 +9,7 @@ let main _ =
         Derived.tests
         Scalars.tests
         Texts.tests
+        JsonParser.tests
         Lambda.tests
         Agreement.tests
 

@@ -82,6 +82,10 @@ module Scalar =
 
     /// The scalar values of s, or None if s contains an unpaired surrogate.
     /// On BEAM, s must be valid UTF-8: invalid bytes raise an exception instead of returning None.
+    /// Also on BEAM, each returned array leaves one entry in the process dictionary of the calling process, because
+    /// Fable 5.28.0 keeps the contents of arrays there. Parsing itself leaves nothing.
+    /// If a long-running process converts many strings, erase each array after use with erlang:erase,
+    /// or convert and parse in short-lived processes.
     let tryOfString (s: string) : Scalar[] option =
         tryListOfString s |> Option.map List.toArray
 

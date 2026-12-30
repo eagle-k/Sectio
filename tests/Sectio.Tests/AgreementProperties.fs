@@ -17,6 +17,7 @@ let private genLeaf: Gen<Grammar> =
         1, Gen.constant Abort
         2, Gen.map Expected genLabel
         2, Gen.constant Item
+        1, Gen.constant Position
         6, Gen.map Satisfy (Gen.item [ 'a'; 'b' ])
         1, Gen.constant Eof
         1, Gen.constant Recurse

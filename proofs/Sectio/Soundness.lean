@@ -30,6 +30,7 @@ inductive Term (T : Type) (N : Type → Type) : Type → Type 1 where
   | abort {A : Type} : Term T N A
   | expected {A : Type} (l : Label) : Term T N A
   | item : Term T N T
+  | position : Term T N Nat
   | bind {A B : Type} (p : Term T N A) (k : A → Term T N B) : Term T N B
   | orElse {A : Type} (p q : Term T N A) : Term T N A
   | quiet {A : Type} (p : Term T N A) : Term T N A
@@ -55,6 +56,7 @@ def specWith (σ : ∀ A, N A → Rel T A) {A : Type} (t : Term T N A) : Rel T A
     | .abort => False
     | .expected _ => False
     | .item => w[i]? = some a ∧ j = i + 1
+    | .position => a = i ∧ j = i ∧ i ≤ w.size
     | .bind p k => ∃ b m, specWith σ p w i b m ∧ specWith σ (k b) w m a j
     | .orElse p q => specWith σ p w i a j ∨ specWith σ q w i a j
     | .quiet p => specWith σ p w i a j
@@ -108,6 +110,7 @@ def runWith (ρ : ∀ A, N A → Parser T A) {A : Type} (t : Term T N A) : Parse
       match w[i]? with
       | some a => some (none, .success a (i + 1))
       | none => some (none, .recoverable)
+    | .position => some (none, .success i i)
     | .bind p k =>
       match runWith ρ p w i with
       | none => none
@@ -153,6 +156,7 @@ theorem specWith_mono {σ τ : ∀ A, N A → Rel T A}
   | abort => exact h
   | expected l => exact h
   | item => exact h
+  | position => exact h
   | bind p k ihp ihk =>
     obtain ⟨b, m, hp, hk⟩ := h
     exact ⟨b, m, ihp hp, ihk b hk⟩
@@ -188,6 +192,7 @@ theorem Spec.eq_specWith (g : Grammar T N) (t : Term T N A)
     | abort => exact h.elim
     | expected l => exact h.elim
     | item => exact ⟨0, h⟩
+    | position => exact ⟨0, h⟩
     | bind p k ihp ihk =>
       obtain ⟨b, m, hp, hk⟩ := h
       obtain ⟨n₁, hp⟩ := ihp _ _ _ hp
@@ -237,6 +242,7 @@ theorem runWith_mono {ρ π : ∀ A, N A → Parser T A}
   | abort => exact h
   | expected l => exact h
   | item => exact h
+  | position => exact h
   | bind p k ihp ihk =>
     simp only [runWith] at h ⊢
     split at h
@@ -299,6 +305,7 @@ theorem Returns.of_runWith {g : Grammar T N} {ρ : ∀ A, N A → Parser T A}
   | abort => exact ⟨0, h⟩
   | expected l => exact ⟨0, h⟩
   | item => exact ⟨0, h⟩
+  | position => exact ⟨0, h⟩
   | bind p k ihp ihk =>
     simp only [runWith] at h
     split at h
@@ -406,6 +413,7 @@ theorem specWith_bounds {σ : ∀ A, N A → Rel T A}
     obtain ⟨hw, rfl⟩ := h
     obtain ⟨hi, _⟩ := Array.getElem?_eq_some_iff.mp hw
     exact ⟨Nat.le_succ i, hi⟩
+  | position => obtain ⟨_, rfl, hi⟩ := h; exact ⟨Nat.le_refl _, hi⟩
   | bind p k ihp ihk =>
     obtain ⟨b, m, hp, hk⟩ := h
     exact ⟨Nat.le_trans (ihp hp).1 (ihk b hk).1, (ihk b hk).2⟩
@@ -447,6 +455,9 @@ theorem runWith_sound {σ : ∀ A, N A → Rel T A} {ρ : ∀ A, N A → Parser 
       simp only [Option.some.injEq, Prod.mk.injEq, Outcome.success.injEq] at h
       exact ⟨h.2.1 ▸ hb, h.2.2.symm⟩
     · simp at h
+  | position =>
+    simp only [runWith, Option.some.injEq, Prod.mk.injEq, Outcome.success.injEq] at h
+    exact ⟨h.2.1.symm, h.2.2.symm, hi⟩
   | bind p k ihp ihk =>
     simp only [runWith] at h
     split at h
@@ -513,6 +524,7 @@ theorem noRules_returns (t : Term T NoRule A) (w : Array T) (i : Nat) :
   | abort => exact ⟨_, rfl⟩
   | expected l => exact ⟨_, rfl⟩
   | item => simp only [run, runWith]; split <;> exact ⟨_, rfl⟩
+  | position => exact ⟨_, rfl⟩
   | bind p k ihp ihk =>
     obtain ⟨⟨log, r⟩, hp⟩ := ihp i
     simp only [run, runWith] at hp ihk ⊢
@@ -685,6 +697,9 @@ private def twoDigits : Term Char N Char := .bind digit fun _ => digit
   == (some (1, ["digit"]), "recoverable", none)
 #guard view (run₀ (.«opaque» "number" twoDigits) #['7', 'x'] 0)
   == (some (0, ["number"]), "recoverable", none)
+
+-- `position` returns where it runs, also at the end of the input.
+#guard view (run₀ (.bind digit fun _ => .position) #['7'] 0) == (none, "success", some (1, 1))
 
 -- The farther log is kept, whichever branch it comes from.
 #guard view (run₀ (.orElse twoDigits minus) #['7', 'x'] 0)

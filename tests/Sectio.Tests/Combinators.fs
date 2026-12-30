@@ -57,6 +57,7 @@ let tests =
                 "invariants hold for primitives",
                 fun _ ->
                     assertThat (invariant item) isTrue
+                    assertThat (invariant position) isTrue
                     assertThat (invariant (succeed 0)) isTrue
                     assertThat (invariant (expected "x": P<char, int>)) isTrue
             )

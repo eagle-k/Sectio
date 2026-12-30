@@ -110,6 +110,24 @@ let tests =
                 })
                 "1  2"
                 (Ok((1, 2), 4))
+            returns "position is 0 at the beginning" Parser.position "1" (Ok(0, 0))
+            returns "position also succeeds at the end of the input" (digit >>. Parser.position) "1" (Ok(1, 1))
+            returns
+                "position gives the range of a parser"
+                (char ' '
+                 >>. parser {
+                     let! start = Parser.position
+                     let! digits = Parser.some digit
+                     let! finish = Parser.position
+                     return digits, start, finish
+                 })
+                " 12;"
+                (Ok(([ 1; 2 ], 1, 3), 3))
+            returns
+                "position adds nothing to the error"
+                (Parser.orElse (char 'a') (Parser.position >>. char 'b'))
+                "c"
+                (failsAt 0 [ "a"; "b" ])
             returns "if without else runs its body" (digitIn true) "(1)" (Ok(1, 3))
             returns "if without else does nothing if the condition is false" (digitIn false) "1)" (Ok(1, 1))
             returns "a failure in if without else is a failure of the whole" (digitIn true) "(1" (failsAt 2 [ ")" ])

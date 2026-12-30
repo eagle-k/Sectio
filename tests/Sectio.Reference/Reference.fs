@@ -149,7 +149,7 @@ let sepBy1 p sep =
 let sepBy p sep = orElse (sepBy1 p sep) (succeed [])
 
 /// The parser for level n is f applied to the parser for level n + 1. Levels beyond maxDepth fail.
-let recursive maxDepth (f: P<'t, 'a> -> P<'t, 'a>) : P<'t, 'a> =
+let recursiveUpTo maxDepth (f: P<'t, 'a> -> P<'t, 'a>) : P<'t, 'a> =
     let rec level n =
         if n > maxDepth then
             must (expected $"at most {maxDepth} levels of nesting")

@@ -141,7 +141,7 @@ module Parser =
     /// How deep is too deep depends on the grammar and on the stack that the caller has left. With grammars like JSON,
     /// it was 60 to 140 levels on Python with its default settings, about 1000 on Node.js, and several thousand
     /// on the main thread of .NET on Linux. Other threads of .NET often have a smaller stack.
-    /// For input that is not trusted, limit the depth with recursive.
+    /// For input that is not trusted, limit the depth with recursiveUpTo.
     /// Repetition, such as many, sepBy and chainl1, is a loop and does not use more stack for longer input.
     let delay (f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> =
         Parser(fun run i ->
@@ -244,7 +244,7 @@ module Parser =
 
     /// A parser that can use itself, nested at most maxDepth levels deep, so that deep input is an error and does not
     /// overflow the stack. See delay for how many levels the targets can take. f receives the parser for the next level:
-    ///   recursive 32 (fun self -> choice [ digit; between (char '(') (char ')') self ])
+    ///   recursiveUpTo 32 (fun self -> choice [ digit; between (char '(') (char ')') self ])
     /// Level 0 is the parser that this function returns, and each self inside is one level deeper. Rules that refer to
     /// each other can be written inside f, as long as every cycle goes through self.
     /// Beyond maxDepth, self fails with a committed failure as soon as it is tried, whatever the input is, so that
@@ -252,7 +252,7 @@ module Parser =
     /// f is called maxDepth + 1 times, once per level and before parsing. Build large parts that do not use self
     /// outside f, so that the levels share them.
     /// Raises ArgumentException if maxDepth is negative.
-    let recursive (maxDepth: int) (f: Parser<'t, 'a> -> Parser<'t, 'a>) : Parser<'t, 'a> =
+    let recursiveUpTo (maxDepth: int) (f: Parser<'t, 'a> -> Parser<'t, 'a>) : Parser<'t, 'a> =
         if maxDepth < 0 then
             invalidArg (nameof maxDepth) "The depth must not be negative."
 
@@ -425,7 +425,7 @@ type ParserBuilder internal () =
     member _.Combine(p: Parser<'t, unit>, q: Parser<'t, 'a>) : Parser<'t, 'a> = Parser.keepRight p q
 
     /// The body is built when the parser runs, so rules that are functions can refer to themselves.
-    /// Nothing limits how deep they go: see Parser.delay and Parser.recursive.
+    /// Nothing limits how deep they go: see Parser.delay and Parser.recursiveUpTo.
     member _.Delay(f: unit -> Parser<'t, 'a>) : Parser<'t, 'a> = Parser.delay f
 
 /// Opened automatically together with the namespace.

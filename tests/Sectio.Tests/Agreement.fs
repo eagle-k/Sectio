@@ -36,9 +36,9 @@ type Grammar =
     | Eof
     /// Consumes one token, then runs the whole grammar again. Consuming first rules out left recursion.
     | Recurse
-    /// The parser for the next level of the innermost Recursive around it. Same as Empty if there is none.
+    /// The parser for the next level of the innermost RecursiveUpTo around it. Same as Empty if there is none.
     | Self
-    | Recursive of maxDepth: int * Grammar
+    | RecursiveUpTo of maxDepth: int * Grammar
     /// Continues with the second grammar if the first returned something "a"-like (see chooses), else the third.
     | Bind of Grammar * Grammar * Grammar
     | OrElse of Grammar * Grammar
@@ -99,7 +99,7 @@ let private toReference (whole: Grammar) : Reference.P<char, Value> =
             Reference.bind Reference.item (fun c ->
                 Reference.map (fun v -> Pair(Char c, v)) (Reference.delay (fun () -> buildIn Reference.empty whole)))
         | Self -> self
-        | Recursive(maxDepth, p) -> Reference.recursive maxDepth (fun self -> buildIn self p)
+        | RecursiveUpTo(maxDepth, p) -> Reference.recursiveUpTo maxDepth (fun self -> buildIn self p)
         | Bind(p, q, r) ->
             let p, q, r = build p, build q, build r
             Reference.bind p (fun v -> Reference.map (fun v' -> Pair(v, v')) (if chooses v then q else r))
@@ -156,7 +156,7 @@ let private toParser (whole: Grammar) : Parser<char, Value> =
             Parser.bind Parser.item (fun c ->
                 Parser.map (fun v -> Pair(Char c, v)) (Parser.delay (fun () -> buildIn Parser.empty whole)))
         | Self -> self
-        | Recursive(maxDepth, p) -> Parser.recursive maxDepth (fun self -> buildIn self p)
+        | RecursiveUpTo(maxDepth, p) -> Parser.recursiveUpTo maxDepth (fun self -> buildIn self p)
         | Bind(p, q, r) ->
             let p, q, r = build p, build q, build r
             Parser.bind p (fun v -> Parser.map (fun v' -> Pair(v, v')) (if chooses v then q else r))
@@ -277,9 +277,9 @@ let private smallGrammars = [
                 yield Bind(Optional p, q, q)
 
             for maxDepth in 0..2 do
-                yield Recursive(maxDepth, OrElse(Bind(p, Self, Self), q))
-                yield OrElse(Recursive(maxDepth, Bind(p, Optional Self, q)), Item)
-                yield Recursive(maxDepth, SepBy(OrElse(p, Self), q))
+                yield RecursiveUpTo(maxDepth, OrElse(Bind(p, Self, Self), q))
+                yield OrElse(RecursiveUpTo(maxDepth, Bind(p, Optional Self, q)), Item)
+                yield RecursiveUpTo(maxDepth, SepBy(OrElse(p, Self), q))
 ]
 
 let private returns name grammar input expected =

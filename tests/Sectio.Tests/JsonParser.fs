@@ -132,7 +132,7 @@ let private quotedString =
 let private maxDepth = 32
 
 let private value =
-    Parser.recursive maxDepth (fun value ->
+    Parser.recursiveUpTo maxDepth (fun value ->
         let comma = symbol ","
 
         let field = parser {

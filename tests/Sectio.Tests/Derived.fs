@@ -71,7 +71,7 @@ let private block = parser {
 
 /// Counts the parentheses around a digit.
 let private nested maxDepth =
-    Parser.recursive maxDepth (fun self ->
+    Parser.recursiveUpTo maxDepth (fun self ->
         Parser.orElse (digit |>> fun _ -> 0) (Parser.between (char '(') (char ')') self |>> (+) 1))
 
 // ---- Tests ----
@@ -171,9 +171,9 @@ let tests =
                     assertThat (Parser.runAll block [| 0uy; 1uy |]) (isEqualTo (failsAt 1 [ "end of input" ]))
                     assertThat (Parser.runAll Parser.eof (Array.empty<byte>)) (isEqualTo (Ok()))
             )
-            returns "recursive accepts nesting up to the limit" (nested 2) "((1))" (Ok(2, 5))
+            returns "recursiveUpTo accepts nesting up to the limit" (nested 2) "((1))" (Ok(2, 5))
             returns
-                "recursive fails where the nesting is too deep"
+                "recursiveUpTo fails where the nesting is too deep"
                 (nested 2)
                 "(((1)))"
                 (failsAt 3 [ "at most 2 levels of nesting" ])
@@ -183,8 +183,8 @@ let tests =
                 "(1)"
                 (failsAt 1 [ "at most 0 levels of nesting" ])
             returns
-                "recursive stops left recursion"
-                (Parser.recursive 5 (fun self -> Parser.orElse (self .>> char '-') digit))
+                "recursiveUpTo stops left recursion"
+                (Parser.recursiveUpTo 5 (fun self -> Parser.orElse (self .>> char '-') digit))
                 "1"
                 (failsAt 0 [ "at most 5 levels of nesting" ])
             returns
@@ -193,7 +193,7 @@ let tests =
                 "(1),(1),(1)"
                 (Ok([ 1; 1; 1 ], 11))
             test (
-                "recursive does not accept a negative depth",
+                "recursiveUpTo does not accept a negative depth",
                 fun _ ->
                     let raised =
                         try

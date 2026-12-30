@@ -4,9 +4,9 @@ import Sectio.Soundness
 # Termination of separated repetitions
 
 `sepBy1`, `sepBy`, `chainl1` and `chainr1` read one `p`, and then repeat a separator and a `p`.
-They terminate under the condition of `many`: neither `p` nor the separator diverges,
+They terminate if neither `p` nor the separator diverges,
 and the two together never succeed without consuming input.
-Each of them alone may do so.
+Each of them alone may do so. As for `many`, this is sufficient, but not necessary.
 -/
 
 namespace Sectio
@@ -131,8 +131,9 @@ theorem Returns.map2_success {g : Grammar T N} (f : A → B → C) {p : Term T N
 
 /-! ## Termination -/
 
-/-- The condition for repeating `sep` and `p` from `i` on:
-both return at every position, and they do not both succeed there without consuming input. -/
+/-- A sufficient condition for repeating `sep` and `p` from `i` on:
+both return at every position, and they do not both succeed there without consuming input.
+It is not necessary, because it also restricts positions that the repetition never reaches. -/
 structure Repeatable (g : Grammar T N) (sep : Term T N B) (p : Term T N A)
     (w : Array T) (i : Nat) : Prop where
   sep_returns : ∀ k, i ≤ k → k ≤ w.size → ∃ x, Returns g sep w k x
@@ -190,8 +191,10 @@ theorem chainr1_terminates {g : Grammar T N} {p : Term T N A} {op : Term T N (A 
 
 /-! ## Divergence
 
-The condition is needed: if `sep` and `p` both succeed without consuming input
-right after the first `p`, the repetition diverges. -/
+If `sep` and `p` both succeed without consuming input right after the first `p`,
+the repetition diverges. So `Repeatable.consumes` cannot simply be dropped.
+This is not the converse of termination: `Repeatable` may fail at a position that is never reached,
+and then the repetition may still return (see the examples). -/
 
 theorem separated_diverges {g : Grammar T N} {sep : Term T N B} {p : Term T N A}
     {f : A → List C → D} {h : B → A → C} {r : N (List C)}
@@ -246,6 +249,8 @@ section Examples
 private inductive Rule : Type → Type
   | items : Rule (List Char)
   | operations : Rule (List ((Int → Int → Int) × Int))
+  | units : Rule (List Unit)
+  | unreached : Rule (List Char)
 
 private def digit : Term Char Rule Char := .satisfy "digit" Char.isDigit
 private def number : Term Char Rule Int := .bind digit fun c => .pure (c.toNat - '0'.toNat)
@@ -256,6 +261,8 @@ private def minus : Term Char Rule (Int → Int → Int) :=
 private def grammar : Grammar Char Rule
   | _, .items => .manyBody (keepRight comma digit) (.rule .items)
   | _, .operations => .manyBody (operation number minus) (.rule .operations)
+  | _, .units => .manyBody (.pure ()) (.rule .units)
+  | _, .unreached => .manyBody (keepRight (.rule .units) digit) (.rule .unreached)
 
 /-- The result and the next position, if `t` succeeds. -/
 private def value {A : Type} (t : Term Char Rule A) (w : Array Char) : Option (A × Nat) :=
@@ -294,6 +301,17 @@ example (w : Array Char) (i : Nat) (hi : i ≤ w.size) :
   · have ⟨_, _, h, _⟩ := satisfy_returns "digit" Char.isDigit w k; exact ⟨_, h⟩
   · have ⟨_, _, h', hne⟩ := satisfy_returns "," (· == ',') w k
     exact hne _ (Prod.mk.inj (h'.unique h)).2
+
+/-- `Repeatable` is not necessary. The separator `many (pure ())` diverges everywhere,
+but it never runs on "x", because the first `digit` already fails. -/
+example : ¬ Repeatable grammar (.rule .units) digit #['x'] 0
+    ∧ ∃ x, Returns grammar (sepBy digit (.rule .unreached)) #['x'] 0 x :=
+  ⟨fun h =>
+    let ⟨x, hx⟩ := h.sep_returns 0 (Nat.le_refl 0) (Nat.zero_le _)
+    many_diverges rfl ⟨0, rfl⟩ x hx,
+  ⟨_, 0, by
+    simp [run, runWith, sepBy, sepBy1, map2, digit, Term.satisfy, show 'x'.isDigit = false by decide]
+    rfl⟩⟩
 
 end Examples
 

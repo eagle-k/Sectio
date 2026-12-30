@@ -56,6 +56,22 @@ let private invalidAfter (valid: string) : string =
     System.String(Array.append (valid.ToCharArray()) [| char 0xD83D; 'b' |])
 #endif
 
+// ---- Lines and columns ----
+
+/// Every string of at most maxLength of these pieces.
+let private stringsOf (pieces: string list) (maxLength: int) : string list =
+    let longer strings = [
+        for s in strings do
+            for piece in pieces do
+                yield s + piece
+    ]
+
+    List.scan (fun strings _ -> longer strings) [ "" ] [ 1..maxLength ]
+    |> List.concat
+
+let private lineColumns name s positions expected =
+    test (name, fun _ -> assertThat (List.map (Text.tryLineColumn s) positions) (isEqualTo expected))
+
 // ---- Tests ----
 
 let tests =
@@ -87,6 +103,26 @@ let tests =
             returns "space skips every kind of white space" Text.space " \t\r\n\u00A0\u3000a" (Ok((), 6))
             returns "space is not reported" (Text.space >>. Text.string "a") "" (failsAt 0 [ "\"a\"" ])
             returns "space1 needs some" Text.space1 "a" (failsAt 0 [ "white space" ])
+            test (
+                "hexDigitChar and hexDigit read every hexadecimal digit",
+                fun _ ->
+                    for digits in [ "0123456789abcdef"; "0123456789ABCDEF" ] do
+                        assertThat
+                            (Text.runAll (Parser.many Text.hexDigitChar |>> Scalar.toString) digits)
+                            (isEqualTo (Ok digits))
+
+                        assertThat (Text.runAll (Parser.many Text.hexDigit) digits) (isEqualTo (Ok [ 0..15 ]))
+            )
+            test (
+                "hexDigitChar and hexDigit reject other characters",
+                fun _ ->
+                    let error = Error(TextError.Syntax(Expected(0, set [ "hexadecimal digit" ])))
+
+                    // The neighbours of each range, and a full-width digit and letter.
+                    for s in [ ""; "/"; ":"; "@"; "G"; "`"; "g"; "\uFF11"; "\uFF21" ] do
+                        assertThat (Text.runAll (codePoint Text.hexDigitChar) s) (isEqualTo error)
+                        assertThat (Text.runAll Text.hexDigit s) (isEqualTo error)
+            )
             returns "decimal reads digits" Text.decimal "0420x" (Ok(bigint 420, 4))
             returns "decimal reports an integer" Text.decimal "x" (failsAt 0 [ "integer" ])
             test (
@@ -179,6 +215,59 @@ let tests =
                         assertThat
                             (Text.runPrefix (Text.string valid) s)
                             (isEqualTo (Error(TextError.InvalidUnicode position)))
+            )
+            lineColumns "tryLineColumn of an empty string" "" [ -1; 0; 1 ] [ None; Some(1, 1); None ]
+            lineColumns "tryLineColumn after \\r\\n" "a\r\nb" [ -1 .. 5 ] [
+                None
+                Some(1, 1)
+                Some(1, 2)
+                Some(1, 3)
+                Some(2, 1)
+                Some(2, 2)
+                None
+            ]
+            lineColumns "tryLineColumn after \\n and \\r" "\n\r\r\n" [ 0..5 ] [
+                Some(1, 1)
+                Some(2, 1)
+                Some(3, 1)
+                Some(3, 2)
+                Some(4, 1)
+                None
+            ]
+            lineColumns "tryLineColumn counts scalars, also for tabs" "\t\U0001F600b" [ 0..4 ] [
+                Some(1, 1)
+                Some(1, 2)
+                Some(1, 3)
+                Some(1, 4)
+                None
+            ]
+            lineColumns "tryLineColumn does not end lines at other characters" "\u000B\u0085\u2028" [ 3 ] [ Some(1, 4) ]
+            lineColumns "tryLineColumn stops at invalid Unicode" (invalidAfter "a\n\U0001F600") [ 0..5 ] [
+                Some(1, 1)
+                Some(1, 2)
+                Some(2, 1)
+                Some(2, 2)
+                None
+                None
+            ]
+            test (
+                "tryLineColumn increases with the position",
+                fun _ ->
+                    for s in stringsOf [ "a"; "\n"; "\r"; "\U0001F600" ] 5 do
+                        let length = List.length (List.ofArray (scalarsOf s))
+                        let results = List.map (Text.tryLineColumn s) [ 0..length ]
+
+                        let increases =
+                            List.pairwise results
+                            |> List.forall (function
+                                | Some(line, column), Some(line', column') ->
+                                    line < line' || (line = line' && column < column')
+                                | _ -> false)
+
+                        if not increases then
+                            failwith $"not increasing: {results}"
+
+                        assertThat (Text.tryLineColumn s (length + 1)) (isEqualTo None)
             )
 #if FABLE_COMPILER_BEAM
             test (

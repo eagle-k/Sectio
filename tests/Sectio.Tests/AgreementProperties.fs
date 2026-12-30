@@ -47,6 +47,7 @@ let rec private genGrammar depth : Gen<Grammar> =
             1, Gen.map Optional sub
             1, Gen.map NotFollowedBy sub
             1, Gen.map Opaque (Gen.zip genLabel sub)
+            1, Gen.map Validate (Gen.zip genLabel sub)
             1, Gen.map Repeat sub
             1, Gen.map RepeatSome sub
             1, Gen.map SkipMany sub

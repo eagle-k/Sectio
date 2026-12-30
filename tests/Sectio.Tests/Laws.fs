@@ -225,6 +225,17 @@ let tests =
                 ]
             )
             testList (
+                "validate",
+                [
+                    law1 "accepting everything is opaque" (fun p -> same (validate "L" Some p) (opaque "L" p))
+                    law1 "two checks are one" (fun p ->
+                        let f n = if n = 0 then Some 2 else None
+                        let g n = if n = 2 then Some 3 else None
+
+                        same (validate "L" g (validate "M" f p)) (validate "L" (f >> Option.bind g) p))
+                ]
+            )
+            testList (
                 "Invariants",
                 [
                     law2K "are preserved by combinators" (fun p q k ->
